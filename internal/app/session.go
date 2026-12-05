@@ -38,7 +38,8 @@ type session struct {
 	context  string
 	// main is the text of the main window and its translation; its err
 	// also says what failed in the settings.
-	main *translator
+	main  *translator
+	quick *quickPanel
 	// typedSeq numbers the last text the page sent, to drop older ones.
 	typedSeq int
 	// cache keeps finished translations, to show again without a request:
@@ -68,6 +69,7 @@ type serverStatus struct {
 func newSession(store *config.Store) *session {
 	s := &session{store: store, settings: store.Get(), cache: translation.NewCache(cacheSize)}
 	s.main = newTranslator(&s.settings, s.cache, s.mainChanged)
+	s.quick = newQuickPanel(s)
 	s.loadPreset()
 	return s
 }
@@ -75,7 +77,7 @@ func newSession(store *config.Store) *session {
 // windows returns the app's open windows.
 func (s *session) windows() []*mygo.Window {
 	var ws []*mygo.Window
-	for _, w := range []*mygo.Window{s.win, s.settingsWin} {
+	for _, w := range []*mygo.Window{s.win, s.settingsWin, s.quick.win} {
 		if w != nil {
 			ws = append(ws, w)
 		}

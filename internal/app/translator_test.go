@@ -183,3 +183,45 @@ func TestTranslatingNoTextClearsTheTranslation(t *testing.T) {
 		}
 	})
 }
+func TestAMovedTranslationGoesOnInTheOtherOne(t *testing.T) {
+	url, release := translationServer(t, map[string][]string{"first": {"一", hold, "番目"}})
+	from, m := newTestTranslator(url)
+	to := newTranslator(from.settings, from.cache, func() {})
+	to.onMain = m.run
+	m.run(func() {
+		to.input, to.output = "前の原文", "前の訳"
+		from.input = "first"
+		from.translate()
+	})
+	m.waitFor(t, "the first piece", func() bool { return from.output == "一" })
+	m.run(func() { from.moveTo(to) })
+	release()
+	m.waitFor(t, "the end", ended(to))
+	m.run(func() {
+		if to.input != "first" || to.output != "一番目" || to.err != "" {
+			t.Errorf("moved to: input %q, output %q, err %q", to.input, to.output, to.err)
+		}
+		if from.output != "一" || from.running != nil {
+			t.Errorf("moved from: output %q, running %v", from.output, from.running != nil)
+		}
+	})
+}
+
+func TestTextTypedAndMovedIsTranslatedInTheOtherOne(t *testing.T) {
+	url, _ := translationServer(t, map[string][]string{"typed": {"入力"}})
+	from, m := newTestTranslator(url)
+	from.settings.AutoTranslate = true
+	to := newTranslator(from.settings, from.cache, func() {})
+	to.onMain = m.run
+	m.run(func() {
+		from.input = "typed"
+		from.schedule()
+		from.moveTo(to)
+	})
+	m.waitFor(t, "the translation moved to", func() bool { return to.output == "入力" })
+	m.run(func() {
+		if from.output != "" || from.running != nil {
+			t.Errorf("moved from: output %q, running %v", from.output, from.running != nil)
+		}
+	})
+}

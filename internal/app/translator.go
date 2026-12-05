@@ -22,7 +22,7 @@ const (
 )
 
 // translator is a text and its translation as one window shows them: the
-// main window has one, and translates with the settings and the cache of
+// main window has one, the quick panel another, and both translate with the settings and the cache of
 // the session, which every translator shares. Only the main thread
 // touches it.
 type translator struct {
@@ -49,6 +49,8 @@ type translator struct {
 
 // run is a translation running on the server.
 type run struct {
+	// t is the translator the run streams into; moveTo changes it.
+	t        *translator
 	key      translation.Key
 	cancel   context.CancelFunc
 	started  time.Time
@@ -111,7 +113,7 @@ func (t *translator) translate() {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	r := &run{key: key, cancel: cancel, started: time.Now()}
+	r := &run{t: t, key: key, cancel: cancel, started: time.Now()}
 	t.running, t.stale, t.meta = r, true, "翻訳中…"
 	t.changed()
 
@@ -120,8 +122,8 @@ func (t *translator) translate() {
 		model, err := translateText(ctx, settings, text, req.Options, func(piece string) error {
 			var current bool
 			onMain(func() {
-				if current = t.running == r; current {
-					t.addPiece(r, piece)
+				if current = r.t.running == r; current {
+					r.t.addPiece(r, piece)
 				}
 			})
 			if !current {
@@ -129,7 +131,7 @@ func (t *translator) translate() {
 			}
 			return nil
 		})
-		onMain(func() { t.finish(r, model, err) })
+		onMain(func() { r.t.finish(r, model, err) })
 	}()
 }
 
@@ -178,6 +180,28 @@ func (t *translator) stop() {
 	t.running.cancel()
 	t.running, t.stale, t.meta = nil, false, "停止"
 	t.changed()
+}
+
+// moveTo hands the text and its translation over to dst, with the
+// translation running, which goes on in dst, or about to run. t keeps its
+// text, no longer translating.
+func (t *translator) moveTo(dst *translator) {
+	scheduled := t.timer != nil
+	t.stopTimer()
+	if dst.running != nil {
+		dst.running.cancel()
+	}
+	dst.input, dst.output, dst.cached, dst.stale, dst.meta, dst.err = t.input, t.output, t.cached, t.stale, t.meta, t.err
+	dst.running, t.running = t.running, nil
+	if dst.running != nil {
+		dst.running.t = dst
+	}
+	if scheduled {
+		dst.schedule()
+	} else {
+		dst.stopTimer()
+	}
+	dst.changed()
 }
 
 // translateText translates text with the server and model of settings,

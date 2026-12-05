@@ -67,7 +67,7 @@ func TestSwitchingPresetsKeepsTheNameTyped(t *testing.T) {
 // startRun starts translating the input as translate does, without a
 // request: the test streams the translation itself.
 func startRun(s *session) *run {
-	r := &run{key: translation.NewRequest(s.settings, s.main.input).Key(), cancel: func() {}}
+	r := &run{t: s.main, key: translation.NewRequest(s.settings, s.main.input).Key(), cancel: func() {}}
 	s.main.running, s.main.stale = r, true
 	return r
 }
