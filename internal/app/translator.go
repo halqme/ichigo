@@ -94,6 +94,13 @@ func (t *translator) stopTimer() {
 	}
 }
 
+// show translates text, which came from from, in place of the input.
+func (t *translator) show(text string, from history.Origin) {
+	// The translation of another text would show until this one starts.
+	t.input, t.output, t.from = text, "", from
+	t.translate()
+}
+
 // translate starts translating the input with the settings, stopping a
 // translation running. Every translation starts here. A translation
 // finished before under the same conditions shows at once, without a

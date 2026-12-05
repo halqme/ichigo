@@ -22,6 +22,7 @@ func shortcutActions() []shortcutAction {
 	return []shortcutAction{
 		{config.TranslateClipboard, "クリップボードを翻訳", (*session).translateClipboard},
 		{config.QuickTranslate, "クイック翻訳", func(s *session) { s.quick.toggle() }},
+		{config.TranslateSelection, "選択中のテキストを翻訳", (*session).translateSelection},
 	}
 }
 

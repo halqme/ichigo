@@ -27,6 +27,14 @@ const (
 	FormPlain  Form = "plain"  // だ・である
 )
 
+// Output is the window a translation started from another app shows in.
+type Output string
+
+const (
+	OutputQuick Output = "quick" // the quick panel, by the pointer
+	OutputMain  Output = "main"  // the main window
+)
+
 // Settings are the user's preferences, kept across launches.
 type Settings struct {
 	// ServerURL is the llama.cpp server, such as "http://127.0.0.1:8080".
@@ -54,6 +62,9 @@ type Settings struct {
 	// ("Alt+Shift+Cmd+T"), "" for none. An action missing has its default.
 	Shortcuts map[string]string `json:"shortcuts"`
 	History   bool              `json:"history"`
+	// SelectionOutput is where the translation of the text selected in
+	// another app shows.
+	SelectionOutput Output `json:"selectionOutput"`
 }
 
 func Default() Settings {
@@ -94,6 +105,13 @@ func (s Settings) normalize() (Settings, error) {
 		s.Form = FormAny
 	case !slices.Contains([]Form{FormAny, FormPolite, FormPlain}, s.Form):
 		return s, fmt.Errorf("文体が不正です: %q", s.Form)
+	}
+	switch s.SelectionOutput {
+	case "":
+		s.SelectionOutput = OutputQuick
+	case OutputQuick, OutputMain:
+	default:
+		return s, fmt.Errorf("選択中のテキストの訳の出し先が不正です: %q", s.SelectionOutput)
 	}
 	s.Presets, s.Preset = normalizePresets(s.Presets, s.Preset)
 	if s.Shortcuts, err = normalizeShortcuts(s.Shortcuts); err != nil {
