@@ -1,4 +1,4 @@
-package main
+package config
 
 import (
 	"os"
@@ -23,7 +23,7 @@ func TestNormalizeDropsWhatTheModelRejects(t *testing.T) {
 	if s.ServerURL != "http://10.0.0.1:8080" || s.TargetLang != "en" || s.SourceLang != "" || s.Form != FormAny {
 		t.Errorf("normalized to %+v", s)
 	}
-	if g := s.activePreset().Glossary; s.Preset != "技術" || len(g) != 1 || g[0].Source != "fox" {
+	if g := s.ActivePreset().Glossary; s.Preset != "技術" || len(g) != 1 || g[0].Source != "fox" {
 		t.Errorf("presets = %+v, active %q", s.Presets, s.Preset)
 	}
 
@@ -49,7 +49,7 @@ func TestNormalizeDropsWhatTheModelRejects(t *testing.T) {
 
 func TestSettingsStorePersists(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "sub", "settings.json")
-	st, err := LoadSettings(path)
+	st, err := Load(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func TestSettingsStorePersists(t *testing.T) {
 	if _, err := st.Set(want); err != nil {
 		t.Fatal(err)
 	}
-	again, err := LoadSettings(path)
+	again, err := Load(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestSettingsStorePersists(t *testing.T) {
 	if err := os.WriteFile(path, []byte("{"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := LoadSettings(path); err == nil {
+	if _, err := Load(path); err == nil {
 		t.Error("loaded a broken file")
 	}
 }

@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"context"
@@ -13,6 +13,8 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"ichigo/internal/plamo"
+
+	"ichigo/internal/config"
 )
 
 const (
@@ -32,9 +34,9 @@ type session struct {
 	page        *mygo.WebView
 	settingsWin *mygo.Window
 	settingsTab settingsTab
-	store       *SettingsStore
+	store       *config.Store
 
-	settings Settings
+	settings config.Settings
 	// glossary and context are the active preset's, being edited: the
 	// glossary keeps rows not yet filled in.
 	glossary []plamo.Term
@@ -78,7 +80,7 @@ type serverStatus struct {
 	models []string
 }
 
-func newSession(store *SettingsStore) *session {
+func newSession(store *config.Store) *session {
 	s := &session{store: store, settings: store.Get()}
 	s.loadPreset()
 	return s
@@ -195,8 +197,8 @@ func (s *session) translate() {
 		TargetLang: settings.TargetLang,
 		SourceLang: settings.SourceLang,
 		Form:       string(settings.Form),
-		Glossary:   settings.activePreset().Glossary,
-		Context:    settings.activePreset().Context,
+		Glossary:   settings.ActivePreset().Glossary,
+		Context:    settings.ActivePreset().Context,
 	}
 	go func() {
 		model, err := translateText(ctx, settings, text, opt, func(piece string) error {
@@ -279,7 +281,7 @@ func (s *session) swap() {
 }
 
 // save stores the settings, reporting a failure.
-func (s *session) save(next Settings) bool {
+func (s *session) save(next config.Settings) bool {
 	stored, err := s.store.Set(next)
 	if err != nil {
 		s.err = err.Error()
@@ -291,7 +293,7 @@ func (s *session) save(next Settings) bool {
 }
 
 // changeSettings saves next and translates again with it.
-func (s *session) changeSettings(next Settings) {
+func (s *session) changeSettings(next config.Settings) {
 	if s.save(next) {
 		s.translate()
 	}
@@ -307,22 +309,22 @@ func (s *session) setPreview(on bool) {
 
 // loadPreset starts editing the active preset.
 func (s *session) loadPreset() {
-	p := s.settings.activePreset()
+	p := s.settings.ActivePreset()
 	s.glossary, s.context, s.presetName = slices.Clone(p.Glossary), p.Context, p.Name
 }
 
 // presetEdited saves the glossary and context being edited into the
 // active preset.
 func (s *session) presetEdited() {
-	p := Preset{Name: s.settings.Preset, Glossary: s.glossary, Context: s.context}
-	if s.save(s.settings.withPreset(p)) {
+	p := config.Preset{Name: s.settings.Preset, Glossary: s.glossary, Context: s.context}
+	if s.save(s.settings.WithPreset(p)) {
 		s.scheduleTranslate()
 	}
 }
 
 // switchPreset saves next, whose active preset differs, and translates
 // with it.
-func (s *session) switchPreset(next Settings) {
+func (s *session) switchPreset(next config.Settings) {
 	if !s.save(next) {
 		return
 	}
@@ -341,25 +343,25 @@ func (s *session) choosePreset(name string) {
 
 func (s *session) newPreset() {
 	s.renamePreset()
-	s.switchPreset(s.settings.addPreset(Preset{Name: "新しいプリセット"}))
+	s.switchPreset(s.settings.AddPreset(config.Preset{Name: "新しいプリセット"}))
 }
 
 func (s *session) duplicatePreset() {
 	s.renamePreset()
-	p := s.settings.activePreset()
+	p := s.settings.ActivePreset()
 	p.Glossary = slices.Clone(p.Glossary)
-	s.switchPreset(s.settings.addPreset(p))
+	s.switchPreset(s.settings.AddPreset(p))
 }
 
 func (s *session) deletePreset() {
-	s.switchPreset(s.settings.deletePreset())
+	s.switchPreset(s.settings.DeletePreset())
 }
 
 // renamePreset renames the active preset to the name typed, or shows its
 // name again when the one typed is empty or cannot be saved.
 func (s *session) renamePreset() {
 	if s.presetName != s.settings.Preset {
-		s.save(s.settings.renamePreset(s.presetName))
+		s.save(s.settings.RenamePreset(s.presetName))
 	}
 	s.presetName = s.settings.Preset
 }
@@ -379,10 +381,10 @@ func (s *session) importPresets() {
 		if err != nil || len(paths) == 0 {
 			return
 		}
-		var read []Preset
+		var read []config.Preset
 		var errs []error
 		for _, path := range paths {
-			p, err := ReadPreset(path)
+			p, err := config.ReadPreset(path)
 			if err != nil {
 				errs = append(errs, fmt.Errorf("%s: %w", filepath.Base(path), err))
 				continue
@@ -392,7 +394,7 @@ func (s *session) importPresets() {
 		s.update(func() {
 			next := s.settings
 			for _, p := range read {
-				next = next.addPreset(p)
+				next = next.AddPreset(p)
 			}
 			if len(read) > 0 {
 				s.switchPreset(next)
@@ -406,7 +408,7 @@ func (s *session) importPresets() {
 
 // exportPreset writes the active preset to a file the user picks.
 func (s *session) exportPreset() {
-	win, p := s.settingsWin, s.settings.activePreset()
+	win, p := s.settingsWin, s.settings.ActivePreset()
 	go func() {
 		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
 			Parent: win, Title: "書き出す", DefaultPath: p.Name + ".json", Filters: presetFilters,
@@ -414,7 +416,7 @@ func (s *session) exportPreset() {
 		if err != nil || path == "" {
 			return
 		}
-		if err := WritePreset(path, p); err != nil {
+		if err := config.WritePreset(path, p); err != nil {
 			s.update(func() { s.err = "書き出せません: " + err.Error() })
 		}
 	}()
@@ -450,7 +452,7 @@ func (s *session) checkServer() {
 
 // useServer saves next, whose server, model or other settings changed,
 // checks the server and translates again with it.
-func (s *session) useServer(next Settings) {
+func (s *session) useServer(next config.Settings) {
 	stored, err := s.store.Set(next)
 	if err != nil {
 		s.status = serverStatus{text: "未接続", detail: err.Error()}
@@ -489,7 +491,7 @@ func checkServer(ctx context.Context, serverURL string) (ServerStatus, error) {
 
 // translateText translates text with the server and model of settings,
 // and returns the model it used.
-func translateText(ctx context.Context, settings Settings, text string, opt plamo.Options, emit func(string) error) (string, error) {
+func translateText(ctx context.Context, settings config.Settings, text string, opt plamo.Options, emit func(string) error) (string, error) {
 	c, err := plamo.NewClient(settings.ServerURL, nil)
 	if err != nil {
 		return "", err

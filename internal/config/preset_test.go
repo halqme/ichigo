@@ -1,4 +1,4 @@
-package main
+package config
 
 import (
 	"os"
@@ -19,7 +19,7 @@ func names(s Settings) string {
 }
 
 func TestFreshSettingsHaveTheDefaultPreset(t *testing.T) {
-	if got := names(defaultSettings()); got != DefaultPresetName+" @"+DefaultPresetName {
+	if got := names(Default()); got != DefaultPresetName+" @"+DefaultPresetName {
 		t.Errorf("fresh settings: %s", got)
 	}
 }
@@ -29,24 +29,24 @@ func TestPresetOperations(t *testing.T) {
 	if got := names(s); got != "a,a 2,b @b" {
 		t.Fatalf("normalized: %s", got)
 	}
-	s = s.addPreset(Preset{Name: "b"})
+	s = s.AddPreset(Preset{Name: "b"})
 	if got := names(s); got != "a,a 2,b,b 2 @b 2" {
 		t.Errorf("after add: %s", got)
 	}
-	s = s.renamePreset("a")
+	s = s.RenamePreset("a")
 	if got := names(s); got != "a,a 2,b,a 3 @a 3" {
 		t.Errorf("after rename to a taken name: %s", got)
 	}
-	s = s.withPreset(Preset{Name: "a 3", Context: "ctx"})
-	if s.activePreset().Context != "ctx" {
-		t.Errorf("withPreset did not change the active preset: %+v", s.activePreset())
+	s = s.WithPreset(Preset{Name: "a 3", Context: "ctx"})
+	if s.ActivePreset().Context != "ctx" {
+		t.Errorf("withPreset did not change the active preset: %+v", s.ActivePreset())
 	}
-	s = s.deletePreset()
+	s = s.DeletePreset()
 	if got := names(s); got != "a,a 2,b @b" {
 		t.Errorf("after delete: %s", got)
 	}
 	for range 3 {
-		s = s.deletePreset()
+		s = s.DeletePreset()
 	}
 	if got := names(s); got != DefaultPresetName+" @"+DefaultPresetName {
 		t.Errorf("deleting every preset leaves %s", got)
@@ -54,11 +54,11 @@ func TestPresetOperations(t *testing.T) {
 }
 
 func TestPresetOperationsLeaveTheOriginal(t *testing.T) {
-	s := defaultSettings()
+	s := Default()
 	before := names(s)
-	_ = s.addPreset(Preset{Name: "x"}).renamePreset("y").deletePreset()
-	_ = s.withPreset(Preset{Name: DefaultPresetName, Context: "changed"})
-	if names(s) != before || s.activePreset().Context != "" {
+	_ = s.AddPreset(Preset{Name: "x"}).RenamePreset("y").DeletePreset()
+	_ = s.WithPreset(Preset{Name: DefaultPresetName, Context: "changed"})
+	if names(s) != before || s.ActivePreset().Context != "" {
 		t.Errorf("settings changed: %s %+v", names(s), s.Presets)
 	}
 }

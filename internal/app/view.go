@@ -1,10 +1,12 @@
-package main
+package app
 
 import (
 	"slices"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+
+	"ichigo/internal/config"
 )
 
 // language is a code the PlaMo Translate chat template accepts.
@@ -117,7 +119,7 @@ func (s *session) toolbar(c *ui.Context, t *ui.Theme) {
 		if next.TargetLang == "ja" {
 			form := string(next.Form)
 			if formChoice.show(c, &form, "文体", false) {
-				next.Form = Form(form)
+				next.Form = config.Form(form)
 				s.changeSettings(next)
 			}
 		}

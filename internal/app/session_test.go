@@ -1,13 +1,16 @@
-package main
+package app
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"ichigo/internal/config"
 )
 
 func testSession(t *testing.T) *session {
 	t.Helper()
-	store, err := LoadSettings(filepath.Join(t.TempDir(), "settings.json"))
+	store, err := config.Load(filepath.Join(t.TempDir(), "settings.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +34,7 @@ func TestTypedKeepsTheLatestText(t *testing.T) {
 
 func TestRenamingAppliesTheNameTyped(t *testing.T) {
 	s := testSession(t)
-	s.settings = s.settings.addPreset(Preset{Name: "技術"})
+	s.settings = s.settings.AddPreset(config.Preset{Name: "技術"})
 	s.loadPreset()
 
 	s.presetName = "標準" // taken
@@ -49,11 +52,19 @@ func TestRenamingAppliesTheNameTyped(t *testing.T) {
 
 func TestSwitchingPresetsKeepsTheNameTyped(t *testing.T) {
 	s := testSession(t)
-	s.settings = s.settings.addPreset(Preset{Name: "技術"})
+	s.settings = s.settings.AddPreset(config.Preset{Name: "技術"})
 	s.loadPreset()
 	s.presetName = "製品"
-	s.choosePreset(DefaultPresetName)
-	if names(s.settings) != "標準,製品 @標準" || s.presetName != DefaultPresetName {
-		t.Errorf("after switching: %s, field %q", names(s.settings), s.presetName)
+	s.choosePreset(config.DefaultPresetName)
+	if presetNames(s.settings) != "標準,製品 @標準" || s.presetName != config.DefaultPresetName {
+		t.Errorf("after switching: %s, field %q", presetNames(s.settings), s.presetName)
 	}
+}
+
+func presetNames(s config.Settings) string {
+	var n []string
+	for _, p := range s.Presets {
+		n = append(n, p.Name)
+	}
+	return strings.Join(n, ",") + " @" + s.Preset
 }

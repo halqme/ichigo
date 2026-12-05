@@ -1,4 +1,4 @@
-package main
+package config
 
 import (
 	"bytes"
@@ -73,16 +73,16 @@ func uniqueName(presets []Preset, name string) string {
 	return candidate
 }
 
-// activePreset returns the preset translations use.
-func (s Settings) activePreset() Preset {
+// ActivePreset returns the preset translations use.
+func (s Settings) ActivePreset() Preset {
 	if i := presetIndex(s.Presets, s.Preset); i >= 0 {
 		return s.Presets[i]
 	}
 	return Preset{}
 }
 
-// withPreset returns s with p in place of the active preset.
-func (s Settings) withPreset(p Preset) Settings {
+// WithPreset returns s with p in place of the active preset.
+func (s Settings) WithPreset(p Preset) Settings {
 	s.Presets = slices.Clone(s.Presets)
 	if i := presetIndex(s.Presets, s.Preset); i >= 0 {
 		s.Presets[i] = p
@@ -90,16 +90,16 @@ func (s Settings) withPreset(p Preset) Settings {
 	return s
 }
 
-// addPreset returns s with p added under a free name and made active.
-func (s Settings) addPreset(p Preset) Settings {
+// AddPreset returns s with p added under a free name and made active.
+func (s Settings) AddPreset(p Preset) Settings {
 	p.Name = uniqueName(s.Presets, strings.TrimSpace(p.Name))
 	s.Presets = append(slices.Clone(s.Presets), p)
 	s.Preset = p.Name
 	return s
 }
 
-// renamePreset renames the active preset, keeping names unique.
-func (s Settings) renamePreset(name string) Settings {
+// RenamePreset renames the active preset, keeping names unique.
+func (s Settings) RenamePreset(name string) Settings {
 	i := presetIndex(s.Presets, s.Preset)
 	name = strings.TrimSpace(name)
 	if i < 0 || name == "" || name == s.Preset {
@@ -112,9 +112,9 @@ func (s Settings) renamePreset(name string) Settings {
 	return s
 }
 
-// deletePreset removes the active preset; the one before it, or the
+// DeletePreset removes the active preset; the one before it, or the
 // default preset when none is left, becomes active.
-func (s Settings) deletePreset() Settings {
+func (s Settings) DeletePreset() Settings {
 	i := presetIndex(s.Presets, s.Preset)
 	if i < 0 {
 		return s

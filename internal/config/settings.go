@@ -1,4 +1,4 @@
-package main
+package config
 
 import (
 	"encoding/json"
@@ -51,7 +51,7 @@ type Settings struct {
 	Preview bool `json:"preview"`
 }
 
-func defaultSettings() Settings {
+func Default() Settings {
 	s, _ := Settings{ServerURL: DefaultServerURL, TargetLang: "auto", AutoTranslate: true}.normalize()
 	return s
 }
@@ -94,36 +94,38 @@ func (s Settings) normalize() (Settings, error) {
 	return s, nil
 }
 
-// SettingsStore owns the settings and the file they are saved in.
-type SettingsStore struct {
+// Store owns the settings and the file they are saved in.
+type Store struct {
 	path string
 	mu   sync.Mutex
 	cur  Settings
 }
 
-// LoadSettings reads the settings at path, or starts from the defaults
-// when there are none.
-func LoadSettings(path string) (*SettingsStore, error) {
-	st := &SettingsStore{path: path, cur: defaultSettings()}
+// Load reads the settings at path. Without a file there, it starts from
+// the defaults; with one it cannot read, it returns the defaults as well,
+// and the error.
+func Load(path string) (*Store, error) {
+	st := &Store{path: path, cur: Default()}
 	b, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return st, nil
 	}
 	if err != nil {
-		return nil, err
+		return st, err
 	}
-	s := defaultSettings()
+	s := Default()
 	if err := json.Unmarshal(b, &s); err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
+		return st, fmt.Errorf("%s: %w", path, err)
 	}
-	if st.cur, err = s.normalize(); err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
+	if s, err = s.normalize(); err != nil {
+		return st, fmt.Errorf("%s: %w", path, err)
 	}
+	st.cur = s
 	return st, nil
 }
 
 // Get returns the current settings.
-func (st *SettingsStore) Get() Settings {
+func (st *Store) Get() Settings {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	s := st.cur
@@ -132,7 +134,7 @@ func (st *SettingsStore) Get() Settings {
 }
 
 // Set validates s, saves it and returns it as stored.
-func (st *SettingsStore) Set(s Settings) (Settings, error) {
+func (st *Store) Set(s Settings) (Settings, error) {
 	s, err := s.normalize()
 	if err != nil {
 		return Settings{}, err
