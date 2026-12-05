@@ -3,6 +3,8 @@ package app
 import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+
+	"ichigo/internal/history"
 )
 
 const (
@@ -33,6 +35,7 @@ func newQuickPanel(s *session) *quickPanel {
 			p.win.Invalidate()
 		}
 	})
+	p.tr.from, p.tr.keep = history.Quick, s.record
 	return p
 }
 

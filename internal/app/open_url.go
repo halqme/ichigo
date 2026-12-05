@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+
+	"ichigo/internal/history"
 )
 
 // translateURL returns the text of an ichigo://translate?text=... URL and
@@ -32,5 +34,5 @@ func (s *session) openURL(raw string) {
 		log.Printf("ignored a URL the app does not handle")
 		return
 	}
-	mygo.App.WhenReady(func() { s.showText(text) })
+	mygo.App.WhenReady(func() { s.showText(text, history.URL) })
 }

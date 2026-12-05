@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"ichigo/internal/config"
+	"ichigo/internal/history"
 )
 
 type shortcutAction struct {
@@ -195,5 +196,5 @@ func (s *session) translateClipboard() {
 	if strings.TrimSpace(text) == "" {
 		return
 	}
-	s.showText(text)
+	s.showText(text, history.Clipboard)
 }

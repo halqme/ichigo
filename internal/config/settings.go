@@ -53,10 +53,12 @@ type Settings struct {
 	// Shortcuts are the global shortcuts of the actions, as accelerators
 	// ("Alt+Shift+Cmd+T"), "" for none. An action missing has its default.
 	Shortcuts map[string]string `json:"shortcuts"`
+	// History keeps finished translations to look back on.
+	History bool `json:"history"`
 }
 
 func Default() Settings {
-	s, _ := Settings{ServerURL: DefaultServerURL, TargetLang: "auto", AutoTranslate: true}.normalize()
+	s, _ := Settings{ServerURL: DefaultServerURL, TargetLang: "auto", AutoTranslate: true, History: true}.normalize()
 	return s
 }
 

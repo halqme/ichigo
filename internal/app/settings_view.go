@@ -208,6 +208,12 @@ func (s *session) generalPane(c *ui.Context, t *ui.Theme) {
 		if ui.Switch(c, &next.AutoTranslate).Label("自動翻訳").Changed() {
 			s.save(next)
 		}
+	}, func() {
+		label(c, t, "履歴を残す", "")
+		next := s.settings
+		if ui.Switch(c, &next.History).Label("履歴を残す").Changed() {
+			s.save(next)
+		}
 	})
 
 	groupTitle(c, "ショートカット")
