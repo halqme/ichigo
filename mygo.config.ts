@@ -4,6 +4,7 @@ import pkg from "./package.json" with { type: "json" };
 export default defineConfig({
   name: "ichigo",
   identifier: "io.github.halqme.ichigo",
+  urlSchemes: ["ichigo"],
   version: pkg.version,
   // `mygo dev` runs devCommand and loads devUrl; `mygo build` runs
   // buildCommand and embeds frontendDist into the app.

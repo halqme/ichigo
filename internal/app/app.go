@@ -31,6 +31,7 @@ func Run() error {
 	mygo.App.SetMenu(s.menu())
 	mygo.App.OnSecondInstance(func([]string, string) { s.showMain() })
 	mygo.App.OnOpenFile(s.openFile)
+	mygo.App.OnOpenURL(s.openURL)
 	mygo.App.OnWindowAllClosed(func() {
 		if runtime.GOOS != "darwin" {
 			mygo.App.Quit()
