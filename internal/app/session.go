@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"ichigo/internal/plamo"
+	"ichigo/internal/translation"
 
 	"ichigo/internal/config"
 )
@@ -22,6 +23,8 @@ const (
 	// outputInterval bounds how often a streaming translation is sent to
 	// the page.
 	outputInterval = 50 * time.Millisecond
+	// cacheSize bounds the finished translations kept to show again.
+	cacheSize = 100
 )
 
 // session is the app's state: the text, its translation and the settings.
@@ -45,6 +48,8 @@ type session struct {
 	// typedSeq numbers the last text the page sent, to drop older ones.
 	typedSeq int
 
+	// cache keeps finished translations, to show again without a request.
+	cache       *translation.Cache
 	translation string
 	// stale is set while the translation is the previous one, shown until
 	// the new one starts.
@@ -66,9 +71,12 @@ type session struct {
 }
 
 type run struct {
+	key      translation.Key
 	cancel   context.CancelFunc
 	started  time.Time
 	lastSent time.Time
+	// text is the translation streamed so far.
+	text strings.Builder
 }
 
 type serverStatus struct {
@@ -81,7 +89,7 @@ type serverStatus struct {
 }
 
 func newSession(store *config.Store) *session {
-	s := &session{store: store, settings: store.Get()}
+	s := &session{store: store, settings: store.Get(), cache: translation.NewCache(cacheSize)}
 	s.loadPreset()
 	return s
 }
@@ -181,6 +189,8 @@ func (s *session) scheduleTranslate() {
 }
 
 // translate starts translating the input, stopping a translation running.
+// A translation finished before under the same conditions shows at once,
+// without a request.
 func (s *session) translate() {
 	if s.timer != nil {
 		s.timer.Stop()
@@ -196,21 +206,22 @@ func (s *session) translate() {
 		s.sendOutput()
 		return
 	}
+	settings, text := s.settings, s.input
+	req := translation.NewRequest(settings, text)
+	key := req.Key()
+	if e, ok := s.cache.Get(key); ok {
+		s.translation, s.stale = e.Text, false
+		s.meta = shortModel(e.Model) + " · 前回の訳"
+		s.sendOutput()
+		return
+	}
 	ctx, cancel := context.WithCancel(context.Background())
-	r := &run{cancel: cancel, started: time.Now()}
+	r := &run{key: key, cancel: cancel, started: time.Now()}
 	s.running, s.stale, s.meta = r, true, "翻訳中…"
 	s.sendOutput()
 
-	settings, text := s.settings, s.input
-	opt := plamo.Options{
-		TargetLang: settings.TargetLang,
-		SourceLang: settings.SourceLang,
-		Form:       string(settings.Form),
-		Glossary:   settings.ActivePreset().Glossary,
-		Context:    settings.ActivePreset().Context,
-	}
 	go func() {
-		model, err := translateText(ctx, settings, text, opt, func(piece string) error {
+		model, err := translateText(ctx, settings, text, req.Options, func(piece string) error {
 			var current bool
 			mygo.RunOnMain(func() {
 				if current = s.running == r; current {
@@ -222,26 +233,34 @@ func (s *session) translate() {
 			}
 			return nil
 		})
-		s.update(func() {
-			if s.running != r {
-				return
-			}
-			s.running, s.stale = nil, false
-			if err != nil {
-				s.meta, s.err = "", err.Error()
-			} else {
-				s.meta = shortModel(model) + " · " + formatSeconds(time.Since(r.started))
-			}
-			s.sendOutput()
-		})
+		s.update(func() { s.finish(r, model, err) })
 		cancel()
 	}()
+}
+
+// finish ends r, translated by model, unless it was stopped or another
+// run replaced it. Only a translation finished without an error is
+// stored.
+func (s *session) finish(r *run, model string, err error) {
+	if s.running != r {
+		return
+	}
+	s.running, s.stale = nil, false
+	if err != nil {
+		s.meta, s.err = "", err.Error()
+	} else {
+		s.translation = r.text.String()
+		s.cache.Add(r.key, translation.Entry{Text: s.translation, Model: model})
+		s.meta = shortModel(model) + " · " + formatSeconds(time.Since(r.started))
+	}
+	s.sendOutput()
 }
 
 func (s *session) addPiece(r *run, piece string) {
 	if s.stale {
 		s.translation, s.stale = "", false
 	}
+	r.text.WriteString(piece)
 	s.translation += piece
 	if time.Since(r.lastSent) >= outputInterval {
 		r.lastSent = time.Now()

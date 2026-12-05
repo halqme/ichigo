@@ -1,11 +1,14 @@
 package app
 
 import (
+	"context"
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"ichigo/internal/config"
+	"ichigo/internal/translation"
 )
 
 func testSession(t *testing.T) *session {
@@ -58,6 +61,65 @@ func TestSwitchingPresetsKeepsTheNameTyped(t *testing.T) {
 	s.choosePreset(config.DefaultPresetName)
 	if presetNames(s.settings) != "標準,製品 @標準" || s.presetName != config.DefaultPresetName {
 		t.Errorf("after switching: %s, field %q", presetNames(s.settings), s.presetName)
+	}
+}
+
+// startRun starts translating the input as translate does, without a
+// request: the test streams the translation itself.
+func startRun(s *session) *run {
+	r := &run{key: translation.NewRequest(s.settings, s.input).Key(), cancel: func() {}}
+	s.running, s.stale = r, true
+	return r
+}
+
+func stored(s *session) (translation.Entry, bool) {
+	return s.cache.Get(translation.NewRequest(s.settings, s.input).Key())
+}
+
+func TestAStoredTranslationShowsWithoutARequest(t *testing.T) {
+	s := testSession(t)
+	s.input = "The quick brown fox."
+	r := startRun(s)
+	s.addPiece(r, "素早い")
+	s.addPiece(r, "茶色の狐。")
+	s.finish(r, "pfnet/plamo-3-translate", nil)
+
+	s.translation, s.meta = "", ""
+	s.translate()
+	if s.running != nil {
+		t.Fatal("translating again sent a request")
+	}
+	if s.translation != "素早い茶色の狐。" || s.meta != "plamo-3-translate · 前回の訳" {
+		t.Errorf("shows %q, meta %q", s.translation, s.meta)
+	}
+}
+
+func TestOnlyACleanFinishIsStored(t *testing.T) {
+	for name, end := range map[string]func(*session, *run){
+		"failed": func(s *session, r *run) {
+			s.finish(r, "m", errors.New("サーバーエラー"))
+		},
+		"stopped": func(s *session, r *run) {
+			s.stop()
+			s.finish(r, "m", context.Canceled)
+		},
+		"stopped as it finished": func(s *session, r *run) {
+			s.stop()
+			s.finish(r, "m", nil)
+		},
+		"replaced": func(s *session, r *run) {
+			startRun(s)
+			s.finish(r, "m", nil)
+		},
+	} {
+		s := testSession(t)
+		s.input = "The quick brown fox."
+		r := startRun(s)
+		s.addPiece(r, "素早い")
+		end(s, r)
+		if _, ok := stored(s); ok {
+			t.Errorf("%s: the translation was stored", name)
+		}
 	}
 }
 
