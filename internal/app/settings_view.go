@@ -39,6 +39,10 @@ var (
 	serverGlyph = mustSVG(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>`)
 )
 
+var outputChoice = choice{}.
+	with(string(config.OutputQuick), "クイック翻訳").
+	with(string(config.OutputMain), "メインウィンドウ")
+
 var panes = []struct {
 	tab   settingsTab
 	glyph *ui.SVG
@@ -212,6 +216,14 @@ func (s *session) generalPane(c *ui.Context, t *ui.Theme) {
 		label(c, t, "履歴を残す", "")
 		next := s.settings
 		if ui.Switch(c, &next.History).Label("履歴を残す").Changed() {
+			s.save(next)
+		}
+	}, func() {
+		label(c, t, "選択中のテキストを翻訳する場所", "")
+		next := s.settings
+		out := string(next.SelectionOutput)
+		if outputChoice.show(c, &out, "選択中のテキストを翻訳する場所", false) {
+			next.SelectionOutput = config.Output(out)
 			s.save(next)
 		}
 	})
