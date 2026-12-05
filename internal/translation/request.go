@@ -15,12 +15,12 @@ import (
 // Request is a text to translate and everything its translation depends
 // on.
 type Request struct {
-	ServerURL string
+	ServerURL string `json:"serverURL"`
 	// Model is the model id; "" lets the server's PlaMo Translate model
 	// translate.
-	Model   string
-	Text    string
-	Options plamo.Options
+	Model   string        `json:"model"`
+	Text    string        `json:"text"`
+	Options plamo.Options `json:"options"`
 }
 
 // NewRequest returns the request that translates text with settings and

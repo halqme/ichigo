@@ -110,14 +110,14 @@ type Options struct {
 	// TargetLang is a language code such as "ja", "en", "zh-hans" or
 	// "ja-easy"; "auto" (or "") translates Japanese into English and other
 	// text into Japanese.
-	TargetLang string
+	TargetLang string `json:"targetLang"`
 	// SourceLang needs a concrete TargetLang; "" detects it.
-	SourceLang string
+	SourceLang string `json:"sourceLang,omitempty"`
 	// Form is "polite" or "plain", for TargetLang "ja" only.
-	Form     string
-	Glossary []Term
+	Form     string `json:"form,omitempty"`
+	Glossary []Term `json:"glossary,omitempty"`
 	// Context is reference text the model reads but does not translate.
-	Context string
+	Context string `json:"context,omitempty"`
 }
 
 // Turn is an earlier source text and its translation, given to the model
