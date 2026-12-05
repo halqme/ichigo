@@ -79,7 +79,7 @@ func newSession(store *config.Store, hist *history.Store) *session {
 		shortcutErrs: map[string]string{},
 	}
 	s.main = newTranslator(&s.settings, s.cache, s.mainChanged)
-	s.main.keep = s.record
+	s.main.onFinished = s.record
 	s.quick = newQuickPanel(s)
 	s.loadPreset()
 	s.cacheHistory()

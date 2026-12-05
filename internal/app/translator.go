@@ -44,8 +44,8 @@ type translator struct {
 	cache    *translation.Cache
 	// changed shows the translation again: as it starts, stops and ends,
 	// and at most every outputInterval while it streams.
-	changed func()
-	keep    func(req translation.Request, text, model string, from history.Origin)
+	changed    func()
+	onFinished func(req translation.Request, text, model string, from history.Origin)
 	// onMain runs fn on the main thread and waits for it to return.
 	onMain func(fn func())
 }
@@ -66,7 +66,7 @@ type run struct {
 func newTranslator(settings *config.Settings, cache *translation.Cache, changed func()) *translator {
 	return &translator{
 		from: history.Main, settings: settings, cache: cache, changed: changed,
-		keep: func(translation.Request, string, string, history.Origin) {}, onMain: mygo.RunOnMain,
+		onFinished: func(translation.Request, string, string, history.Origin) {}, onMain: mygo.RunOnMain,
 	}
 }
 
@@ -152,7 +152,7 @@ func (t *translator) finish(r *run, model string, err error) {
 	} else {
 		t.output = r.text.String()
 		t.cache.Add(r.req.Key(), translation.Entry{Text: t.output, Model: model})
-		t.keep(r.req, t.output, model, r.from)
+		t.onFinished(r.req, t.output, model, r.from)
 		t.meta = shortModel(model) + " · " + formatSeconds(time.Since(r.started))
 	}
 	t.changed()

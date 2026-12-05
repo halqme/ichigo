@@ -17,8 +17,7 @@ import (
 type historyWindow struct {
 	win   *mygo.Window
 	query string
-	shown []history.Entry
-	keys  []translation.Key
+	shown []shownEntry
 	total int
 	stale bool
 	list  ui.ListState
@@ -44,19 +43,19 @@ func (s *session) showHistory() {
 		TitleBarStyle:        mygo.TitleBarHidden,
 		TrafficLightPosition: &mygo.Point{X: 18, Y: (toolbarHeight - 14) / 2},
 	})
-	h.win.OnClosed(func() { h.win, h.shown, h.keys = nil, nil, nil })
+	h.win.OnClosed(func() { h.win, h.shown = nil, nil })
 	h.win.Focus()
 }
 
 func (s *session) findHistory() {
 	h := &s.historyWin
-	h.shown, h.keys, h.stale = h.shown[:0], h.keys[:0], false
+	h.shown, h.stale = h.shown[:0], false
 	q := strings.ToLower(strings.TrimSpace(h.query))
 	entries := s.history.Entries()
 	h.total = len(entries)
 	for _, e := range entries {
 		if q == "" || strings.Contains(strings.ToLower(e.Request.Text), q) || strings.Contains(strings.ToLower(e.Translation), q) {
-			h.shown, h.keys = append(h.shown, e), append(h.keys, e.Request.Key())
+			h.shown = append(h.shown, shownEntry{e.Request.Key(), e})
 		}
 	}
 }
@@ -92,7 +91,7 @@ func (s *session) historyView(c *ui.Context) {
 
 func (s *session) historyList(c *ui.Context, t *ui.Theme) {
 	h := &s.historyWin
-	h.list.Key = func(i int) any { return h.keys[i] }
+	h.list.Key = func(i int) any { return h.shown[i].key }
 	h.list.Label = func(i int) string { return preview(h.shown[i].Request.Text) }
 	h.list.Selected = &h.row
 	opened, deleted := -1, -1
@@ -138,9 +137,9 @@ func (s *session) historyList(c *ui.Context, t *ui.Theme) {
 	}
 	switch {
 	case deleted >= 0:
-		s.deleteEntry(h.keys[deleted])
+		s.deleteEntry(h.shown[deleted].key)
 	case opened >= 0:
-		s.openEntry(h.shown[opened])
+		s.openEntry(h.shown[opened].Entry)
 	}
 }
 
@@ -203,4 +202,9 @@ func languageName(code string) string {
 		return languages[i].name
 	}
 	return code
+}
+
+type shownEntry struct {
+	key translation.Key
+	history.Entry
 }

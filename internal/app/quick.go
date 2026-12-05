@@ -35,7 +35,7 @@ func newQuickPanel(s *session) *quickPanel {
 			p.win.Invalidate()
 		}
 	})
-	p.tr.from, p.tr.keep = history.Quick, s.record
+	p.tr.from, p.tr.onFinished = history.Quick, s.record
 	return p
 }
 

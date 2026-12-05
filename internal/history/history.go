@@ -45,8 +45,16 @@ type Entry struct {
 type Store struct {
 	path    string
 	mu      sync.Mutex
-	entries []Entry
-	keys    []translation.Key
+	entries []keyed
+}
+
+type keyed struct {
+	key translation.Key
+	Entry
+}
+
+func indexOf(entries []keyed, k translation.Key) int {
+	return slices.IndexFunc(entries, func(e keyed) bool { return e.key == k })
 }
 
 // Load reads the history at path. Without a file there, it starts empty;
@@ -67,8 +75,8 @@ func Load(path string) (*Store, error) {
 	}
 	for _, e := range entries {
 		k := e.Request.Key()
-		if len(st.entries) < Size && !slices.Contains(st.keys, k) {
-			st.entries, st.keys = append(st.entries, e), append(st.keys, k)
+		if len(st.entries) < Size && indexOf(st.entries, k) < 0 {
+			st.entries = append(st.entries, keyed{k, e})
 		}
 	}
 	return st, nil
@@ -78,7 +86,11 @@ func Load(path string) (*Store, error) {
 func (st *Store) Entries() []Entry {
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	return slices.Clone(st.entries)
+	entries := make([]Entry, len(st.entries))
+	for i, e := range st.entries {
+		entries[i] = e.Entry
+	}
+	return entries
 }
 
 // Add saves e as the newest entry, in place of the one with the same key,
@@ -87,47 +99,49 @@ func (st *Store) Add(e Entry) error {
 	k := e.Request.Key()
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	entries, keys := slices.Clone(st.entries), slices.Clone(st.keys)
-	if i := slices.Index(keys, k); i >= 0 {
-		entries, keys = slices.Delete(entries, i, i+1), slices.Delete(keys, i, i+1)
+	entries := slices.Clone(st.entries)
+	if i := indexOf(entries, k); i >= 0 {
+		entries = slices.Delete(entries, i, i+1)
 	}
-	entries, keys = slices.Insert(entries, 0, e), slices.Insert(keys, 0, k)
+	entries = slices.Insert(entries, 0, keyed{k, e})
 	if len(entries) > Size {
-		entries, keys = entries[:Size], keys[:Size]
+		entries = entries[:Size]
 	}
-	return st.save(entries, keys)
+	return st.save(entries)
 }
 
 // Delete forgets the entry with key k.
 func (st *Store) Delete(k translation.Key) error {
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	i := slices.Index(st.keys, k)
+	i := indexOf(st.entries, k)
 	if i < 0 {
 		return nil
 	}
-	entries := slices.Delete(slices.Clone(st.entries), i, i+1)
-	keys := slices.Delete(slices.Clone(st.keys), i, i+1)
-	return st.save(entries, keys)
+	return st.save(slices.Delete(slices.Clone(st.entries), i, i+1))
 }
 
 // Clear forgets every entry.
 func (st *Store) Clear() error {
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	return st.save(nil, nil)
+	return st.save(nil)
 }
 
 // save writes entries, then keeps them; on a failure, the history stays
 // as it was.
-func (st *Store) save(entries []Entry, keys []translation.Key) error {
-	b, err := json.Marshal(entries)
+func (st *Store) save(entries []keyed) error {
+	plain := make([]Entry, len(entries))
+	for i, e := range entries {
+		plain[i] = e.Entry
+	}
+	b, err := json.Marshal(plain)
 	if err != nil {
 		return err
 	}
 	if err := config.WriteFileAtomic(st.path, b); err != nil {
 		return fmt.Errorf("履歴を保存できません: %w", err)
 	}
-	st.entries, st.keys = entries, keys
+	st.entries = entries
 	return nil
 }
