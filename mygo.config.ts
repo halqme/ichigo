@@ -11,6 +11,9 @@ export default defineConfig({
   devCommand: "bun run dev:web",
   buildCommand: "bun run build:web",
   frontendDist: "dist",
+  fileAssociations: [
+    { ext: ["md", "markdown", "txt"], name: "Text Document", role: "Viewer" },
+  ],
   bindings: "src/mygo.ts",
   out: "build",
 });
