@@ -11,17 +11,12 @@ import (
 	"ichigo/internal/config"
 )
 
-// shortcutAction is what a global shortcut runs, from any app.
 type shortcutAction struct {
-	// id is its key in config.Settings.Shortcuts.
 	id    string
 	title string
 	run   func(*session)
 }
 
-// shortcutActions are the actions of config.Actions, as the settings list
-// them. It is a function, as the actions refer back to it through the
-// views they show.
 func shortcutActions() []shortcutAction {
 	return []shortcutAction{
 		{config.TranslateClipboard, "クリップボードを翻訳", (*session).translateClipboard},
@@ -29,9 +24,7 @@ func shortcutActions() []shortcutAction {
 	}
 }
 
-// registerShortcuts registers the shortcuts of the settings. The app runs
-// without one it cannot register, and the settings tell it. It must run
-// once the app is ready.
+// registerShortcuts must run once the app is ready.
 func (s *session) registerShortcuts() {
 	for _, a := range shortcutActions() {
 		delete(s.shortcutErrs, a.id)
@@ -41,8 +34,6 @@ func (s *session) registerShortcuts() {
 	}
 }
 
-// registerShortcut registers acc to run a, reporting whether it could;
-// "" registers nothing.
 func (s *session) registerShortcut(a shortcutAction, acc string) bool {
 	if acc == "" {
 		return true
@@ -57,14 +48,10 @@ func (s *session) registerShortcut(a shortcutAction, acc string) bool {
 	return true
 }
 
-// notRegistered says that acc could not be registered.
 func notRegistered(acc string) string {
 	return shortcutText(acc) + " を登録できません。ほかのアプリと重なっている可能性があります"
 }
 
-// setShortcut gives a the shortcut acc, "" for none, at once and across
-// launches. When another action has acc, or it cannot be registered or
-// saved, a keeps its shortcut and the settings tell why.
 func (s *session) setShortcut(a shortcutAction, acc string) {
 	old := s.settings.Shortcuts[a.id]
 	if acc == old {
@@ -99,9 +86,8 @@ func (s *session) setShortcut(a shortcutAction, acc string) {
 	delete(s.shortcutErrs, a.id)
 }
 
-// startRecording has the settings take the next keys pressed as the
-// shortcut of a. The app's shortcuts are off meanwhile, so that their keys
-// come to the settings, rather than run them.
+// The app's shortcuts are off while recording, so that their keys come to
+// the settings, rather than run them.
 func (s *session) startRecording(a shortcutAction) {
 	if s.recording == "" {
 		mygo.GlobalShortcut.UnregisterAll()
@@ -110,7 +96,6 @@ func (s *session) startRecording(a shortcutAction) {
 	delete(s.shortcutErrs, a.id)
 }
 
-// stopRecording turns the app's shortcuts on again.
 func (s *session) stopRecording() {
 	if s.recording == "" {
 		return
@@ -119,9 +104,6 @@ func (s *session) stopRecording() {
 	s.registerShortcuts()
 }
 
-// recordKey takes a key pressed while recording the shortcut of a: Escape
-// stops recording, Backspace and Delete remove the shortcut, and a key
-// with Control, Option or Command becomes it.
 func (s *session) recordKey(a shortcutAction, mods ui.Modifiers, key ui.Key) {
 	if mods == 0 {
 		switch key {
@@ -148,8 +130,6 @@ func (s *session) recordKey(a shortcutAction, mods ui.Modifiers, key ui.Key) {
 	s.setShortcut(a, acc)
 }
 
-// recordedShortcut writes key with mods held as an accelerator, "" for a
-// key that shortcuts cannot have.
 func recordedShortcut(mods ui.Modifiers, key ui.Key) string {
 	name := keyNames[key]
 	switch {
@@ -175,8 +155,6 @@ func recordedShortcut(mods ui.Modifiers, key ui.Key) string {
 	return b.String() + name
 }
 
-// keyNames are the keys that are no letter, digit or function key, as
-// accelerators name them.
 var keyNames = map[ui.Key]string{
 	ui.KeyEnter: "Enter", ui.KeyTab: "Tab", ui.KeySpace: "Space",
 	ui.KeyBackspace: "Backspace", ui.KeyDelete: "Delete", ui.KeyEscape: "Escape",
@@ -188,7 +166,6 @@ var keyNames = map[ui.Key]string{
 	ui.KeyBackquote: "`",
 }
 
-// shortcutText writes an accelerator as macOS's menus do: "⌥⇧⌘T".
 func shortcutText(acc string) string {
 	parts := strings.Split(acc, "+")
 	var b strings.Builder

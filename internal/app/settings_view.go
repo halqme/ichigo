@@ -218,8 +218,6 @@ func (s *session) generalPane(c *ui.Context, t *ui.Theme) {
 	group(c, t, rows...)
 }
 
-// shortcutRow shows the shortcut of a in a field that, clicked, records
-// the next keys pressed, as macOS's keyboard settings do.
 func (s *session) shortcutRow(c *ui.Context, t *ui.Theme, a shortcutAction) {
 	ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 		ui.Text(c, a.title)
@@ -252,7 +250,6 @@ func (s *session) shortcutRow(c *ui.Context, t *ui.Theme, a shortcutAction) {
 		}
 	}
 	if s.recording == a.id {
-		// Recording ends as the focus or the window goes elsewhere.
 		focused := field.Focused()
 		switch {
 		case !c.WindowActive() || s.recordingFocused && !focused:

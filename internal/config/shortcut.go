@@ -14,8 +14,6 @@ const (
 	QuickTranslate     = "quickTranslate"
 )
 
-// defaultShortcuts are the actions there are and their shortcuts until the
-// user changes them, "" for none.
 var defaultShortcuts = map[string]string{
 	TranslateClipboard: "Alt+Shift+Cmd+T",
 	QuickTranslate:     "Alt+Shift+Cmd+Y",
@@ -31,18 +29,13 @@ type modifier struct {
 	aliases []string
 }
 
-// modifiers are the modifier keys of shortcuts, in the order macOS writes
-// them (⌃⌥⇧⌘), with the names accelerators know them by.
 var modifiers = []modifier{
 	{"Ctrl", []string{"ctrl", "control"}},
 	{"Alt", []string{"alt", "option", "altgr"}},
 	{"Shift", []string{"shift"}},
-	// The app's shortcuts are a Mac's, where CmdOrCtrl is Command.
 	{"Cmd", []string{"cmd", "command", "super", "meta", "win", "cmdorctrl", "commandorcontrol"}},
 }
 
-// namedKeys are the keys of shortcuts that are no single character, by
-// their names in lower case.
 var namedKeys = map[string]string{
 	"enter": "Enter", "return": "Enter", "tab": "Tab", "space": "Space",
 	"backspace": "Backspace", "delete": "Delete", "del": "Delete",
@@ -108,15 +101,11 @@ func shortcutKey(k string) (string, bool) {
 	return "", false
 }
 
-// isFunctionKey reports whether key is F1 to F24.
 func isFunctionKey(key string) bool {
 	n, err := strconv.Atoi(strings.TrimPrefix(key, "F"))
 	return strings.HasPrefix(key, "F") && err == nil && n >= 1 && n <= 24 && key == "F"+strconv.Itoa(n)
 }
 
-// normalizeShortcuts gives every action its shortcut, the default where
-// shortcuts has none, and drops what is not an action. Two actions cannot
-// share a shortcut.
 func normalizeShortcuts(shortcuts map[string]string) (map[string]string, error) {
 	out := make(map[string]string, len(defaultShortcuts))
 	by := map[string]string{}
