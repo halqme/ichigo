@@ -28,3 +28,32 @@ func TestTypedKeepsTheLatestText(t *testing.T) {
 		t.Errorf("input = %q", s.input)
 	}
 }
+
+func TestRenamingAppliesTheNameTyped(t *testing.T) {
+	s := testSession(t)
+	s.settings = s.settings.addPreset(Preset{Name: "技術"})
+	s.loadPreset()
+
+	s.presetName = "標準" // taken
+	s.renamePreset()
+	if s.settings.Preset != "標準 2" || s.presetName != "標準 2" {
+		t.Errorf("renamed to %q, field shows %q", s.settings.Preset, s.presetName)
+	}
+
+	s.presetName = "  "
+	s.renamePreset()
+	if s.settings.Preset != "標準 2" || s.presetName != "標準 2" {
+		t.Errorf("an empty name renamed to %q, field shows %q", s.settings.Preset, s.presetName)
+	}
+}
+
+func TestSwitchingPresetsKeepsTheNameTyped(t *testing.T) {
+	s := testSession(t)
+	s.settings = s.settings.addPreset(Preset{Name: "技術"})
+	s.loadPreset()
+	s.presetName = "製品"
+	s.choosePreset(DefaultPresetName)
+	if names(s.settings) != "標準,製品 @標準" || s.presetName != DefaultPresetName {
+		t.Errorf("after switching: %s, field %q", names(s.settings), s.presetName)
+	}
+}

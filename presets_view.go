@@ -41,9 +41,12 @@ func (s *session) presetsPane(c *ui.Context, t *ui.Theme) {
 		})
 	}, func() {
 		ui.Text(c, "名前").Width(60)
-		if ui.TextInput(c, &s.presetName).Label("プリセットの名前").Grow(1).Changed() {
+		name := ui.TextInput(c, &s.presetName).Label("プリセットの名前").Grow(1).Bind(&s.nameField)
+		focused := s.nameField.Focused(c)
+		if name.Submitted() || s.nameFocused && !focused {
 			s.renamePreset()
 		}
+		s.nameFocused = focused
 	})
 
 	groupTitle(c, "用語集")

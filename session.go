@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
 
 	"ichigo/internal/plamo"
 )
@@ -53,8 +54,11 @@ type session struct {
 
 	status serverStatus
 
-	// presetName is the name of the active preset being typed.
-	presetName string
+	// presetName is the name of the active preset being typed, which
+	// applies as the field loses the focus or Enter is pressed.
+	presetName  string
+	nameField   ui.Handle
+	nameFocused bool
 	// serverURL is the server URL being typed in the settings.
 	serverURL string
 }
@@ -329,16 +333,19 @@ func (s *session) switchPreset(next Settings) {
 }
 
 func (s *session) choosePreset(name string) {
+	s.renamePreset()
 	next := s.settings
 	next.Preset = name
 	s.switchPreset(next)
 }
 
 func (s *session) newPreset() {
+	s.renamePreset()
 	s.switchPreset(s.settings.addPreset(Preset{Name: "新しいプリセット"}))
 }
 
 func (s *session) duplicatePreset() {
+	s.renamePreset()
 	p := s.settings.activePreset()
 	p.Glossary = slices.Clone(p.Glossary)
 	s.switchPreset(s.settings.addPreset(p))
@@ -348,9 +355,13 @@ func (s *session) deletePreset() {
 	s.switchPreset(s.settings.deletePreset())
 }
 
-// renamePreset renames the active preset to the name typed.
+// renamePreset renames the active preset to the name typed, or shows its
+// name again when the one typed is empty or cannot be saved.
 func (s *session) renamePreset() {
-	s.save(s.settings.renamePreset(s.presetName))
+	if s.presetName != s.settings.Preset {
+		s.save(s.settings.renamePreset(s.presetName))
+	}
+	s.presetName = s.settings.Preset
 }
 
 var presetFilters = []mygo.FileFilter{
