@@ -202,6 +202,9 @@ func (s *session) footer(c *ui.Context, t *ui.Theme) {
 			ui.Text(c, s.meta).TextColor(t.TextMuted)
 		default:
 			ui.Text(c, s.meta).TextColor(t.TextMuted)
+			if s.cached && ui.Button(c, "訳し直す").Tooltip("⇧⌘↩").Clicked() {
+				s.retranslate()
+			}
 		}
 		view := 0
 		if s.settings.Preview {
