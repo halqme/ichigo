@@ -89,8 +89,8 @@ func TestAStoredTranslationShowsWithoutARequest(t *testing.T) {
 	if s.running != nil {
 		t.Fatal("translating again sent a request")
 	}
-	if s.translation != "素早い茶色の狐。" || s.meta != "plamo-3-translate · 前回の訳" {
-		t.Errorf("shows %q, meta %q", s.translation, s.meta)
+	if s.translation != "素早い茶色の狐。" || !s.cached || s.meta != "plamo-3-translate · 前回の訳" {
+		t.Errorf("shows %q, cached %v, meta %q", s.translation, s.cached, s.meta)
 	}
 }
 

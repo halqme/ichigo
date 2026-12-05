@@ -51,6 +51,8 @@ type session struct {
 	// cache keeps finished translations, to show again without a request.
 	cache       *translation.Cache
 	translation string
+	// cached is set while the translation shown is a stored one.
+	cached bool
 	// stale is set while the translation is the previous one, shown until
 	// the new one starts.
 	stale   bool
@@ -200,7 +202,7 @@ func (s *session) translate() {
 		s.running.cancel()
 		s.running = nil
 	}
-	s.err = ""
+	s.err, s.cached = "", false
 	if strings.TrimSpace(s.input) == "" {
 		s.translation, s.stale, s.meta = "", false, ""
 		s.sendOutput()
@@ -210,7 +212,7 @@ func (s *session) translate() {
 	req := translation.NewRequest(settings, text)
 	key := req.Key()
 	if e, ok := s.cache.Get(key); ok {
-		s.translation, s.stale = e.Text, false
+		s.translation, s.stale, s.cached = e.Text, false, true
 		s.meta = shortModel(e.Model) + " · 前回の訳"
 		s.sendOutput()
 		return
@@ -254,6 +256,13 @@ func (s *session) finish(r *run, model string, err error) {
 		s.meta = shortModel(model) + " · " + formatSeconds(time.Since(r.started))
 	}
 	s.sendOutput()
+}
+
+// retranslate translates the input again, forgetting the translation
+// stored under the same conditions.
+func (s *session) retranslate() {
+	s.cache.Remove(translation.NewRequest(s.settings, s.input).Key())
+	s.translate()
 }
 
 func (s *session) addPiece(r *run, piece string) {
