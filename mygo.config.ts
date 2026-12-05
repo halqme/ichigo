@@ -1,10 +1,6 @@
 import { defineConfig } from "mygo-cli";
 import pkg from "./package.json" with { type: "json" };
 
-// Release builds are signed with a Developer ID and notarized when the
-// environment names them; otherwise they are signed ad hoc, for this Mac.
-const notaryProfile = process.env.MACOS_NOTARY_PROFILE;
-
 export default defineConfig({
   name: "ichigo",
   identifier: "io.github.halqme.ichigo",
@@ -17,8 +13,4 @@ export default defineConfig({
   frontendDist: "dist",
   bindings: "src/mygo.ts",
   out: "build",
-  macos: {
-    signingIdentity: process.env.MACOS_SIGNING_IDENTITY ?? "-",
-    ...(notaryProfile ? { notarize: { keychainProfile: notaryProfile } } : {}),
-  },
 });
