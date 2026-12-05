@@ -23,10 +23,16 @@ export interface Snapshot {
 
 /** Editor is what the page of the text and its translation calls. */
 export const Editor = {
-  /** Attach returns what the page should show, when it (re)loads. */
+  /**
+   * Attach returns what the page should show, when it (re)loads. The page
+   * numbers what it types from 1 again.
+   */
   attach: bind<[], Snapshot>("Editor.Attach", () => []),
-  /** Input tells the text the user typed. */
-  input: bind<[string], void>("Editor.Input", (text: string) => [text]),
+  /**
+   * Input tells the text the user typed, numbered in the order typed: each
+   * call runs on a goroutine of its own, so they may arrive out of order.
+   */
+  input: bind<[number, string], void>("Editor.Input", (seq: number, text: string) => [seq, text]),
 } as const;
 
 // ---- Events ----

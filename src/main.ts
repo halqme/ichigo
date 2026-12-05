@@ -29,7 +29,9 @@ function paint() {
   if (!out.streaming) renderDiagrams(output);
 }
 
-input.addEventListener("input", () => Editor.input(input.value));
+// Go may receive the calls out of order: it keeps the latest by its number.
+let typed = 0;
+input.addEventListener("input", () => Editor.input(++typed, input.value));
 events.inputReplaced.on((text) => {
   input.value = text;
   input.focus();

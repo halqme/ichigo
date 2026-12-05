@@ -39,6 +39,8 @@ type session struct {
 	glossary []plamo.Term
 	context  string
 	input    string
+	// typedSeq numbers the last text the page sent, to drop older ones.
+	typedSeq int
 
 	translation string
 	// stale is set while the translation is the previous one, shown until
@@ -123,8 +125,13 @@ func (s *session) sendOutput() {
 	}
 }
 
-// setInput takes the text the user typed in the page.
-func (s *session) setInput(text string) {
+// typed takes the text the user typed in the page, unless a later text
+// arrived first.
+func (s *session) typed(seq int, text string) {
+	if seq <= s.typedSeq {
+		return
+	}
+	s.typedSeq = seq
 	s.input = text
 	s.scheduleTranslate()
 	s.redraw()
