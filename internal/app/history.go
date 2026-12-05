@@ -2,6 +2,7 @@ package app
 
 import (
 	"log"
+	"slices"
 	"time"
 
 	"ichigo/internal/history"
@@ -22,6 +23,15 @@ func (s *session) record(req translation.Request, text, model string, from histo
 		log.Print(err)
 	}
 	s.historyWin.stale = true
+}
+
+// cacheHistory puts the latest translations of the history in the cache,
+// to show them again without a request after a restart.
+func (s *session) cacheHistory() {
+	entries := s.history.Entries()
+	for _, e := range slices.Backward(entries[:min(len(entries), cacheSize)]) {
+		s.cache.Add(e.Request.Key(), translation.Entry{Text: e.Translation, Model: e.Model})
+	}
 }
 
 // openEntry shows the text and translation of e in the main window,

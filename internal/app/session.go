@@ -83,6 +83,7 @@ func newSession(store *config.Store, hist *history.Store) *session {
 	s.main.keep = s.record
 	s.quick = newQuickPanel(s)
 	s.loadPreset()
+	s.cacheHistory()
 	return s
 }
 

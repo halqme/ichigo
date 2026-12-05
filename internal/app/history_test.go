@@ -111,6 +111,23 @@ func keep(s *session, text, tr string) {
 	translated(s, finished, tr)
 }
 
+func TestAKeptTranslationShowsWithoutARequestAfterARestart(t *testing.T) {
+	s := testSession(t)
+	keep(s, "The quick brown fox.", "素早い茶色の狐。")
+
+	again := newSession(s.store, s.history)
+	again.settings.AutoTranslate = false
+	m := again.main
+	m.input = "The quick brown fox."
+	m.translate()
+	if m.running != nil {
+		t.Fatal("translating again sent a request")
+	}
+	if m.output != "素早い茶色の狐。" || !m.cached {
+		t.Errorf("shows %q, cached %v", m.output, m.cached)
+	}
+}
+
 func TestTheSearchFindsTheTextOrItsTranslation(t *testing.T) {
 	s := testSession(t)
 	keep(s, "The quick brown fox.", "素早い茶色の狐。")
