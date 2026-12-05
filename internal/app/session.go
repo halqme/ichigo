@@ -151,6 +151,15 @@ func (s *session) replaceInput(text string) {
 	}
 }
 
+// showText shows the main window with text in place of the input, and
+// translates it.
+func (s *session) showText(text string) {
+	s.showMain()
+	s.replaceInput(text)
+	s.translate()
+	s.redraw()
+}
+
 // scheduleTranslate translates once the user pauses, if they want that.
 func (s *session) scheduleTranslate() {
 	if s.timer != nil {
