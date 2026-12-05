@@ -53,7 +53,7 @@ bun run build    # build/darwin-arm64/ に .app と .dmg
 go test ./...
 ```
 
-`MACOS_SIGNING_IDENTITY`（Developer ID）と `MACOS_NOTARY_PROFILE`（`xcrun notarytool store-credentials` のプロファイル）を設定すると、署名と公証をします。設定しなければアドホック署名で、ビルドしたマシンでだけ開けます。
+`MACOS_SIGNING_IDENTITY`（Developer ID）と `MACOS_NOTARY_PROFILE`（`xcrun notarytool store-credentials` のプロファイル）を設定すると、署名と公証をします。設定しなければアドホック署名になり、ほかの Mac では「インストール」の手順が要ります。
 
 実際のサーバーでの結合テストは、サーバーを指定したときだけ走ります。
 
