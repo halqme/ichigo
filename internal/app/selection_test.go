@@ -7,21 +7,26 @@ import (
 	"testing"
 
 	"ichigo/internal/config"
+	"ichigo/internal/history"
 	"ichigo/internal/selection"
 )
 
 // shown records what translating the selection showed.
 type shown []string
 
-func (s *shown) inQuick(text string)   { *s = append(*s, "quick: "+text) }
-func (s *shown) inMain(text string)    { *s = append(*s, "main: "+text) }
+func (s *shown) inQuick(text string, from history.Origin) {
+	*s = append(*s, "quick: "+text+" from "+string(from))
+}
+func (s *shown) inMain(text string, from history.Origin) {
+	*s = append(*s, "main: "+text+" from "+string(from))
+}
 func (s *shown) notice(message string) { *s = append(*s, "notice") }
 func (s *shown) askAccessibility()     { *s = append(*s, "ask accessibility") }
 
 func TestTheSelectionShowsWhereTheSettingSays(t *testing.T) {
 	for out, want := range map[config.Output]string{
-		config.OutputQuick: "quick: The quick brown fox.",
-		config.OutputMain:  "main: The quick brown fox.",
+		config.OutputQuick: "quick: The quick brown fox. from selection",
+		config.OutputMain:  "main: The quick brown fox. from selection",
 	} {
 		s := testSession(t)
 		got := &shown{}
@@ -65,4 +70,21 @@ func TestWithoutThePermissionTheUserIsAskedForIt(t *testing.T) {
 	if !slices.Equal(*got, []string{"ask accessibility"}) {
 		t.Errorf("%v, want only the request for the permission", *got)
 	}
+}
+
+func TestThePanelKeepsATranslationOfTheSelectionAsSuch(t *testing.T) {
+	url, _ := translationServer(t, map[string][]string{"fox": {"素早い", "茶色の狐。"}})
+	s := testSession(t)
+	s.settings.ServerURL, s.settings.Model, s.settings.TargetLang = url, "test/plamo-translate:Q4", "ja"
+	q, m := s.quick.tr, &mainThread{}
+	q.onMain = m.run
+
+	m.run(func() { q.show("The quick brown fox.", history.Selection) })
+	m.waitFor(t, "the end", ended(q))
+	m.run(func() {
+		got := s.history.Entries()
+		if len(got) != 1 || got[0].Origin != history.Selection || got[0].Translation != "素早い茶色の狐。" {
+			t.Errorf("kept %+v, error %q", got, q.err)
+		}
+	})
 }

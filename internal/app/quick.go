@@ -45,18 +45,16 @@ func (p *quickPanel) toggle() {
 		p.win.Hide()
 		return
 	}
-	p.showText(mygo.Clipboard.ReadText())
+	p.showText(mygo.Clipboard.ReadText(), history.Quick)
 }
 
-// showText shows the panel by the pointer with text in place of its
-// input, and translates it.
-func (p *quickPanel) showText(text string) {
+// showText shows the panel by the pointer with text, which came from
+// from, in place of its input, and translates it.
+func (p *quickPanel) showText(text string, from history.Origin) {
 	if p.win == nil {
 		p.create()
 	}
-	// The translation of another text would show until this one starts.
-	p.tr.input, p.tr.output = text, ""
-	p.tr.translate()
+	p.tr.show(text, from)
 	cursor := mygo.Screen.CursorScreenPoint()
 	w, h := p.win.Size()
 	at := panelOrigin(cursor, w, h, mygo.Screen.DisplayNearestPoint(cursor).WorkArea)
@@ -118,6 +116,7 @@ func (p *quickPanel) view(c *ui.Context) {
 		input := ui.TextArea(c, &tr.input).Bind(&p.field).Height(84).
 			Placeholder("テキストを入力").Label("原文")
 		if input.Changed() {
+			tr.from = history.Quick
 			tr.schedule()
 		}
 		ui.Scroll(c).Grow(1).Padding(10, 12).Radius(8).Background(t.Surface).Label("訳文").Children(func() {

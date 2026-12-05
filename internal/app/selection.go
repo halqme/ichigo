@@ -22,8 +22,8 @@ type selectionReader interface {
 // selectionShows is what translating the selection shows: the session's
 // windows, or a test's record of them.
 type selectionShows interface {
-	inQuick(text string)
-	inMain(text string)
+	inQuick(text string, from history.Origin)
+	inMain(text string, from history.Origin)
 	// notice says briefly why there is nothing to translate.
 	notice(message string)
 	// askAccessibility says why reading the selection needs the
@@ -56,19 +56,19 @@ func (s *session) showSelection(text string, err error) {
 	case strings.TrimSpace(text) == "":
 		s.shows.notice("テキストが選択されていません")
 	case s.settings.SelectionOutput == config.OutputMain:
-		s.shows.inMain(text)
+		s.shows.inMain(text, history.Selection)
 	default:
-		s.shows.inQuick(text)
+		s.shows.inQuick(text, history.Selection)
 	}
 }
 
 // windowShows shows the selection in the session's windows.
 type windowShows struct{ s *session }
 
-func (w windowShows) inQuick(text string)   { w.s.quick.showText(text) }
-func (w windowShows) inMain(text string)    { w.s.showText(text, history.Selection) }
-func (w windowShows) notice(message string) { w.s.notice.show(message) }
-func (w windowShows) askAccessibility()     { go askAccessibility() }
+func (w windowShows) inQuick(text string, from history.Origin) { w.s.quick.showText(text, from) }
+func (w windowShows) inMain(text string, from history.Origin)  { w.s.showText(text, from) }
+func (w windowShows) notice(message string)                    { w.s.notice.show(message) }
+func (w windowShows) askAccessibility()                        { go askAccessibility() }
 
 // askAccessibility waits for the user, so it is not for the main thread.
 func askAccessibility() {
