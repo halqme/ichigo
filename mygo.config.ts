@@ -1,9 +1,14 @@
 import { defineConfig } from "mygo-cli";
+import pkg from "./package.json" with { type: "json" };
+
+// Release builds are signed with a Developer ID and notarized when the
+// environment names them; otherwise they are signed ad hoc, for this Mac.
+const notaryProfile = process.env.MACOS_NOTARY_PROFILE;
 
 export default defineConfig({
   name: "ichigo",
-  identifier: "com.example.ichigo",
-  version: "0.1.0",
+  identifier: "io.github.halqme.ichigo",
+  version: pkg.version,
   // `mygo dev` runs devCommand and loads devUrl; `mygo build` runs
   // buildCommand and embeds frontendDist into the app.
   devUrl: "http://localhost:5173",
@@ -12,9 +17,8 @@ export default defineConfig({
   frontendDist: "dist",
   bindings: "src/mygo.ts",
   out: "build",
-  // Phones: `mygo dev -platform ios` and `-platform android` run the app on a
-  // simulator, an emulator or a device (`mygo devices` lists them, and
-  // `mygo doctor` tells what is missing). What devices and stores need:
-  // ios: { team: "ABCDE12345", infoPlist: { NSCameraUsageDescription: "Scan receipts." } },
-  // android: { keystore: "upload.jks", keyAlias: "upload", permissions: ["CAMERA"] },
+  macos: {
+    signingIdentity: process.env.MACOS_SIGNING_IDENTITY ?? "-",
+    ...(notaryProfile ? { notarize: { keychainProfile: notaryProfile } } : {}),
+  },
 });
