@@ -20,8 +20,34 @@ func TestMermaidLabels(t *testing.T) {
     G>Flag] --> H{{Prepare}} --> I[/Input data/]
     J["Quoted (label)"]
     K --> L
-`, []string{"Start", "Is it valid?", "Yes", "Show the page", "User database", "Done", "Sub routine",
+`, []string{"Start", "Is it valid?", "Yes", "Show the page", "No", "User database", "Done", "Sub routine",
 			"Flag", "Prepare", "Input data", "Quoted (label)"}},
+		{"edge text", `graph LR
+  A -. maybe later .-> B
+  B == for sure ==> C
+  C --- D
+  D -- once --x E
+`, []string{"maybe later", "for sure", "once"}},
+		{"state diagram", `stateDiagram-v2
+    [*] --> Idle
+    state "Waiting for input" as Idle
+    Idle --> Busy : User types
+    Busy : Translating the text
+    note right of Busy : Streams as it goes
+    Busy --> [*]
+`, []string{"Waiting for input", "User types", "Translating the text", "Streams as it goes"}},
+		{"gantt", `gantt
+    title Release plan
+    dateFormat YYYY-MM-DD
+    section Design
+    Write the spec :a1, 2026-01-01, 7d
+    Review :after a1, 3d
+`, []string{"Release plan", "Design", "Write the spec", "Review"}},
+		{"journey", `journey
+    title Making tea
+    section Kitchen
+      Boil water: 5: Me
+`, []string{"Making tea", "Kitchen", "Boil water"}},
 		{"subgraphs", `graph LR
   subgraph one [Payment flow]
     a1
@@ -81,6 +107,11 @@ func TestMermaidRenderKeepsTheSyntax(t *testing.T) {
 	seq := ParseMermaid("sequenceDiagram\n  A->>B: Hi\n")
 	if got := seq.Render([]string{"やあ; 元気？\n改行"}); got != "sequenceDiagram\n  A->>B: やあ#59; 元気？ 改行\n" {
 		t.Errorf("sequence Render = %q", got)
+	}
+
+	gantt := ParseMermaid("gantt\n  Ship it :a1, 2026-01-01, 1d\n")
+	if got := gantt.Render([]string{"出荷: 最終#1; 確認"}); got != "gantt\n  出荷： 最終＃1； 確認 :a1, 2026-01-01, 1d\n" {
+		t.Errorf("gantt Render = %q", got)
 	}
 
 	// Missing translations keep the source.

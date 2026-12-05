@@ -9,8 +9,11 @@ import (
 
 // Diagram is the source of a Mermaid diagram cut into code and the labels
 // people read: node, edge and subgraph labels of flowcharts, messages,
-// notes, aliases and block titles of sequence diagrams, and the title and
-// slices of pie charts. Other kinds of diagrams have no labels here.
+// notes, aliases and block titles of sequence diagrams, descriptions and
+// transitions of state diagrams, titles, sections and tasks of Gantt
+// charts and journeys, and the title and slices of pie charts. Other
+// kinds of diagrams, whose text is mostly identifiers, have no labels
+// here.
 type Diagram struct {
 	spans []span
 }
@@ -86,7 +89,7 @@ func (d *diagramBuilder) labelLine(m []string, escape func(string) string) {
 
 var (
 	mermaidComment = regexp.MustCompile(`^\s*(%%.*)?$`)
-	mermaidType    = regexp.MustCompile(`^\s*([A-Za-z-]+)`)
+	mermaidType    = regexp.MustCompile(`^\s*([A-Za-z][A-Za-z0-9-]*)`)
 )
 
 // ParseMermaid finds the labels in the source of a diagram.
@@ -121,6 +124,12 @@ func ParseMermaid(src string) Diagram {
 			case "pie":
 				parse = parsePieLine
 				parse(line, &d)
+			case "stateDiagram", "stateDiagram-v2":
+				parse = parseStateLine
+				d.code(line)
+			case "gantt", "journey":
+				parse = parseTaskLine
+				d.code(line)
 			default:
 				parse = func(line string, d *diagramBuilder) { d.code(line) }
 				d.code(line)
@@ -137,6 +146,9 @@ var (
 	flowCode     = regexp.MustCompile(`^\s*(%%|classDef\s|class\s|style\s|linkStyle\s|click\s|direction\s|end\s*$)`)
 	flowSubgraph = regexp.MustCompile(`^(\s*subgraph\s+)(.*?)(\s*)$`)
 	flowTitled   = regexp.MustCompile(`^(\S+\s*\[)(.*)(\]\s*)$`)
+	// flowEdgeText is the text of an edge written inside it, as the
+	// "text" of A -- text --> B, A -. text .-> B and A == text ==> B.
+	flowEdgeText = regexp.MustCompile(`^(--|==|-\.)( +)([^-=.|>\s][^|]*?)( +)(-{2,}[>xo]|-{3,}|={2,}[>xo]|={3,}|\.-+[>xo]?)`)
 	// Shapes, longest opening first; a shape may close in several ways.
 	flowShapes = []struct {
 		open   string
@@ -183,6 +195,14 @@ func parseFlowchartLine(line string, d *diagramBuilder) {
 	for p := 0; p < len(line); {
 		r, size := utf8.DecodeRuneInString(line[p:])
 		switch {
+		case r == '-' || r == '=':
+			// An edge's text between its dashes: A -- text --> B.
+			if m := flowEdgeText.FindStringSubmatchIndex(line[p:]); m != nil {
+				d.code(line[done : p+m[5]])
+				d.label(line[p+m[6]:p+m[7]], escapeFlowLabel)
+				done, p = p+m[7], p+m[7]
+				continue
+			}
 		case r == '|':
 			if q := strings.IndexByte(line[p+1:], '|'); q >= 0 {
 				d.code(line[done : p+1])
@@ -312,6 +332,61 @@ func parsePieLine(line string, d *diagramBuilder) {
 	} else if m := pieSlice.FindStringSubmatch(line); m != nil {
 		d.labelLine(m, escapeQuoted)
 	} else {
+		d.code(line)
+	}
+}
+
+// State diagrams.
+
+var (
+	stateCode   = regexp.MustCompile(`^\s*(%%|classDef\s|class\s|style\s|direction\s|\[\*\]\s*$|[}{]\s*$|end note)`)
+	stateQuoted = regexp.MustCompile(`^(\s*state\s+")([^"]*)(".*)$`)
+	stateNote   = regexp.MustCompile(`^(\s*note\s+(?:left|right)\s+of\s+\S+\s*:\s*)(.*?)(\s*)$`)
+	// stateColon is a state's description or a transition's label.
+	stateColon = regexp.MustCompile(`^(\s*[^:%"]+?\s*:\s*)(.*?)(\s*)$`)
+)
+
+func parseStateLine(line string, d *diagramBuilder) {
+	if stateCode.MatchString(line) {
+		d.code(line)
+		return
+	}
+	for _, re := range []*regexp.Regexp{stateQuoted, stateNote, stateColon} {
+		if m := re.FindStringSubmatch(line); m != nil {
+			if re == stateQuoted {
+				d.labelLine(m, escapeQuoted)
+			} else {
+				d.labelLine(m, escapeSequence)
+			}
+			return
+		}
+	}
+	d.code(line)
+}
+
+// Gantt charts and journeys.
+
+var (
+	taskCode    = regexp.MustCompile(`^\s*(%%|dateFormat\s|axisFormat\s|tickInterval\s|excludes\s|includes\s|todayMarker\s|weekday\s|weekend\s|inclusiveEndDates|topAxis|accTitle|accDescr|click\s)`)
+	taskHeading = regexp.MustCompile(`^(\s*(?:title|section)\s+)(.*?)(\s*)$`)
+	// taskName is the name of a task, before the colon of its data.
+	taskName = regexp.MustCompile(`^(\s*)([^:%]*?)(\s*:.*)$`)
+)
+
+// escapeTask keeps a task's name off its colon, which starts its data.
+func escapeTask(s string) string {
+	return strings.NewReplacer(":", "：", "#", "＃", ";", "；").Replace(s)
+}
+
+func parseTaskLine(line string, d *diagramBuilder) {
+	switch {
+	case taskCode.MatchString(line):
+		d.code(line)
+	case taskHeading.MatchString(line):
+		d.labelLine(taskHeading.FindStringSubmatch(line), escapeTask)
+	case taskName.MatchString(line):
+		d.labelLine(taskName.FindStringSubmatch(line), escapeTask)
+	default:
 		d.code(line)
 	}
 }
