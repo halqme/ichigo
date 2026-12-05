@@ -110,7 +110,7 @@ func (s *session) toolbar(c *ui.Context, t *ui.Theme) {
 		if sourceChoice.show(c, &next.SourceLang, "翻訳元の言語", next.TargetLang == "auto") {
 			s.changeSettings(next)
 		}
-		if ui.Button(c, "⇄").Label("入れ替え").Tooltip("入れ替え").Disabled(s.running != nil).Clicked() {
+		if ui.Button(c, "⇄").Label("入れ替え").Tooltip("入れ替え").Disabled(s.main.running != nil).Clicked() {
 			s.swap()
 		}
 		if targetChoice.show(c, &next.TargetLang, "翻訳先の言語", false) {
@@ -185,25 +185,26 @@ func (s *session) statusColor(t *ui.Theme) ui.Color {
 }
 
 func (s *session) footer(c *ui.Context, t *ui.Theme) {
+	m := s.main
 	ui.Row(c).Padding(8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Textf(c, "%d 文字", len([]rune(s.input))).TextColor(t.TextMuted)
-		if ui.Button(c, "クリア").Disabled(s.input == "").Clicked() {
+		ui.Textf(c, "%d 文字", len([]rune(m.input))).TextColor(t.TextMuted)
+		if ui.Button(c, "クリア").Disabled(m.input == "").Clicked() {
 			s.clear()
 		}
 		if ui.PrimaryButton(c, "翻訳").Tooltip("⌘↩").Clicked() {
-			s.translate()
+			m.translate()
 		}
 		ui.Spacer(c)
 		switch {
-		case s.err != "":
-			ui.Text(c, s.err).TextColor(t.Danger).MaxLines(2).Shrink(1).Tooltip(s.err)
-		case s.running != nil:
+		case m.err != "":
+			ui.Text(c, m.err).TextColor(t.Danger).MaxLines(2).Shrink(1).Tooltip(m.err)
+		case m.running != nil:
 			ui.Spinner(c)
-			ui.Text(c, s.meta).TextColor(t.TextMuted)
+			ui.Text(c, m.meta).TextColor(t.TextMuted)
 		default:
-			ui.Text(c, s.meta).TextColor(t.TextMuted)
-			if s.cached && ui.Button(c, "訳し直す").Tooltip("⇧⌘↩").Clicked() {
-				s.retranslate()
+			ui.Text(c, m.meta).TextColor(t.TextMuted)
+			if m.cached && ui.Button(c, "訳し直す").Tooltip("⇧⌘↩").Clicked() {
+				m.retranslate()
 			}
 		}
 		view := 0
@@ -213,13 +214,13 @@ func (s *session) footer(c *ui.Context, t *ui.Theme) {
 		if ui.Segmented(c, &view, "テキスト", "プレビュー").Label("表示").Changed() {
 			s.setPreview(view == 1)
 		}
-		if s.running != nil {
+		if m.running != nil {
 			if ui.Button(c, "停止").Tooltip("⌘.").Clicked() {
-				s.stop()
+				m.stop()
 			}
 		}
-		if ui.Button(c, "コピー").Disabled(s.running != nil || s.translation == "").Clicked() {
-			mygo.Clipboard.WriteText(s.translation)
+		if ui.Button(c, "コピー").Disabled(m.running != nil || m.output == "").Clicked() {
+			mygo.Clipboard.WriteText(m.output)
 			c.Toast("コピーしました")
 		}
 	})

@@ -90,9 +90,9 @@ func (s *session) menu() *mygo.Menu {
 		}},
 		{Role: mygo.RoleEditMenu},
 		{Label: "翻訳", Submenu: []*mygo.MenuItem{
-			{Label: "翻訳", Accelerator: "CmdOrCtrl+Enter", Click: inMain(s.translate)},
-			{Label: "訳し直す", Accelerator: "CmdOrCtrl+Shift+Enter", Click: inMain(s.retranslate)},
-			{Label: "停止", Accelerator: "CmdOrCtrl+.", Click: inMain(s.stop)},
+			{Label: "翻訳", Accelerator: "CmdOrCtrl+Enter", Click: inMain(s.main.translate)},
+			{Label: "訳し直す", Accelerator: "CmdOrCtrl+Shift+Enter", Click: inMain(s.main.retranslate)},
+			{Label: "停止", Accelerator: "CmdOrCtrl+.", Click: inMain(s.main.stop)},
 			mygo.Separator(),
 			{Label: "入れ替え", Click: inMain(s.swap)},
 			{Label: "クリア", Click: inMain(s.clear)},
