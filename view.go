@@ -90,6 +90,7 @@ func (s *session) view(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).Fill().AlignItems(ui.Stretch).Children(func() {
 		s.toolbar(c, t)
+		s.serverBanner(c, t)
 		ui.WebView(c, s.page).Grow(1).Margin(0, 12)
 		s.footer(c, t)
 	})
@@ -134,6 +135,24 @@ func (s *session) toolbar(c *ui.Context, t *ui.Theme) {
 			s.showSettings(tabPresets)
 		}
 		s.statusButton(c, t)
+	})
+}
+
+// serverBanner says what to do while the server does not answer, as on
+// the first launch before one is set up.
+func (s *session) serverBanner(c *ui.Context, t *ui.Theme) {
+	if s.status.ok || s.status.checking || s.status.text == "" {
+		return
+	}
+	ui.Row(c).Margin(0, 12, 10, 12).Padding(8, 8, 8, 14).Gap(8).Radius(10).AlignItems(ui.Center).Background(t.Surface).Children(func() {
+		ui.Box(c).Width(8).Height(8).Radius(4).Background(t.Danger)
+		ui.Text(c, s.status.detail).Grow(1).Shrink(1).MaxLines(1)
+		if ui.Button(c, "再接続").Clicked() {
+			s.checkServer()
+		}
+		if ui.Button(c, "設定…").Clicked() {
+			s.showSettings(tabGeneral)
+		}
 	})
 }
 

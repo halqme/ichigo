@@ -425,7 +425,7 @@ func (s *session) checkServer() {
 			}
 			switch {
 			case err != nil:
-				s.status = serverStatus{text: "未接続", detail: err.Error()}
+				s.status = serverStatus{text: "未接続", detail: settings.ServerURL + " に接続できません"}
 			case model == "":
 				s.status = serverStatus{text: "モデルなし", detail: "PlaMo Translate モデルが見つかりません", models: st.Models}
 			case !slices.Contains(st.Models, model):
