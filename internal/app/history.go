@@ -9,8 +9,6 @@ import (
 	"ichigo/internal/translation"
 )
 
-// record keeps the translation of req, finished by model, in the history,
-// unless the settings turn it off. Its text came from from.
 func (s *session) record(req translation.Request, text, model string, from history.Origin) {
 	if !s.settings.History {
 		return
@@ -25,8 +23,6 @@ func (s *session) record(req translation.Request, text, model string, from histo
 	s.historyWin.stale = true
 }
 
-// cacheHistory puts the latest translations of the history in the cache,
-// to show them again without a request after a restart.
 func (s *session) cacheHistory() {
 	entries := s.history.Entries()
 	for _, e := range slices.Backward(entries[:min(len(entries), cacheSize)]) {
@@ -34,9 +30,6 @@ func (s *session) cacheHistory() {
 	}
 }
 
-// openEntry shows the text and translation of e in the main window,
-// without translating it again: the settings stay as they are, and
-// translating again uses them.
 func (s *session) openEntry(e history.Entry) {
 	s.showMain()
 	m := s.main
@@ -53,7 +46,6 @@ func (s *session) openEntry(e history.Entry) {
 	m.changed()
 }
 
-// deleteEntry forgets the entry with key k, and its translation.
 func (s *session) deleteEntry(k translation.Key) {
 	if err := s.history.Delete(k); err != nil {
 		log.Print(err)
@@ -63,7 +55,6 @@ func (s *session) deleteEntry(k translation.Key) {
 	s.historyWin.stale = true
 }
 
-// clearHistory forgets every entry, and their translations.
 func (s *session) clearHistory() {
 	entries := s.history.Entries()
 	if err := s.history.Clear(); err != nil {

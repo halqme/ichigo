@@ -14,24 +14,17 @@ import (
 	"ichigo/internal/translation"
 )
 
-// historyWindow is the window of the history: the entries the search
-// finds, newest first, to open again in the main window.
 type historyWindow struct {
 	win   *mygo.Window
 	query string
-	// shown are the entries the query finds, keys[i] shown[i]'s key.
 	shown []history.Entry
 	keys  []translation.Key
-	// total counts the entries, found or not.
 	total int
-	// stale is set when the history or the query changed since the
-	// search.
 	stale bool
 	list  ui.ListState
 	row   int
 }
 
-// showHistory opens the history window, or brings it to the front.
 func (s *session) showHistory() {
 	h := &s.historyWin
 	if h.win != nil {
@@ -55,8 +48,6 @@ func (s *session) showHistory() {
 	h.win.Focus()
 }
 
-// findHistory shows the entries holding the query in their text or its
-// translation, ignoring case.
 func (s *session) findHistory() {
 	h := &s.historyWin
 	h.shown, h.keys, h.stale = h.shown[:0], h.keys[:0], false
@@ -70,8 +61,6 @@ func (s *session) findHistory() {
 	}
 }
 
-// historyView is the history window's: a toolbar with the search, the
-// entries, and a bar under them.
 func (s *session) historyView(c *ui.Context) {
 	t := c.Theme()
 	h := &s.historyWin
@@ -155,7 +144,6 @@ func (s *session) historyList(c *ui.Context, t *ui.Theme) {
 	}
 }
 
-// confirmClearHistory asks before forgetting every entry.
 func (s *session) confirmClearHistory() {
 	win := s.historyWin.win
 	go func() {
@@ -174,7 +162,6 @@ func (s *session) confirmClearHistory() {
 	}()
 }
 
-// preview is the start of text on one line.
 func preview(text string) string {
 	n := 0
 	for i := range text {
@@ -187,8 +174,6 @@ func preview(text string) string {
 	return strings.Join(strings.Fields(text), " ")
 }
 
-// formatTime tells when t was, as of now: the time today, the day this
-// year, and the date before.
 func formatTime(t, now time.Time) string {
 	t = t.In(now.Location())
 	y, m, d := t.Date()
@@ -202,7 +187,6 @@ func formatTime(t, now time.Time) string {
 	return fmt.Sprintf("%d年%d月%d日", y, m, d)
 }
 
-// direction names the languages of a translation, as the toolbar does.
 func direction(o plamo.Options) string {
 	if o.TargetLang == "auto" {
 		return "日⇄英"

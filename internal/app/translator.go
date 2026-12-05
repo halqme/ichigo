@@ -27,8 +27,7 @@ const (
 // the session, which every translator shares. Only the main thread
 // touches it.
 type translator struct {
-	input string
-	// from is where the input came from.
+	input  string
 	from   history.Origin
 	output string
 	// cached is set while the translation shown is a stored one.
@@ -46,10 +45,7 @@ type translator struct {
 	// changed shows the translation again: as it starts, stops and ends,
 	// and at most every outputInterval while it streams.
 	changed func()
-	// keep is given each translation that finishes without an error, and
-	// is not stopped or replaced first: the text and conditions of req,
-	// whose text came from from, translated into text by model.
-	keep func(req translation.Request, text, model string, from history.Origin)
+	keep    func(req translation.Request, text, model string, from history.Origin)
 	// onMain runs fn on the main thread and waits for it to return.
 	onMain func(fn func())
 }
@@ -146,9 +142,6 @@ func (t *translator) translate() {
 	}()
 }
 
-// finish ends r, translated by model, unless it was stopped or another
-// run replaced it. Only a translation finished without an error is
-// stored, and kept.
 func (t *translator) finish(r *run, model string, err error) {
 	if t.running != r {
 		return

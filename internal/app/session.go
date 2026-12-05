@@ -46,8 +46,7 @@ type session struct {
 	typedSeq int
 	// cache keeps finished translations, to show again without a request:
 	// those of every translator.
-	cache *translation.Cache
-	// history keeps those finished translations across launches.
+	cache   *translation.Cache
 	history *history.Store
 
 	status serverStatus
@@ -162,8 +161,6 @@ func (s *session) replaceInput(text string) {
 	}
 }
 
-// showText shows the main window with text, which came from from, in
-// place of the input, and translates it.
 func (s *session) showText(text string, from history.Origin) {
 	s.showMain()
 	s.replaceInput(text)

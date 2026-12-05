@@ -32,15 +32,12 @@ const (
 
 // Entry is a finished translation.
 type Entry struct {
-	Time   time.Time `json:"time"`
-	Origin Origin    `json:"origin"`
-	// Request is the text and what its translation depended on.
-	Request translation.Request `json:"request"`
-	// Preset names the preset whose glossary and context it used.
-	Preset      string `json:"preset"`
-	Translation string `json:"translation"`
-	// Model is the id of the model that translated it.
-	Model string `json:"model"`
+	Time        time.Time           `json:"time"`
+	Origin      Origin              `json:"origin"`
+	Request     translation.Request `json:"request"`
+	Preset      string              `json:"preset"`
+	Translation string              `json:"translation"`
+	Model       string              `json:"model"`
 }
 
 // Store keeps the history and the file it is saved in, newest first, one
@@ -49,7 +46,7 @@ type Store struct {
 	path    string
 	mu      sync.Mutex
 	entries []Entry
-	keys    []translation.Key // keys[i] is entries[i]'s
+	keys    []translation.Key
 }
 
 // Load reads the history at path. Without a file there, it starts empty;

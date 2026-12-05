@@ -14,8 +14,6 @@ import (
 	"ichigo/internal/translation"
 )
 
-// translated runs a translation of the input that streams pieces, then
-// ends as end says.
 func translated(s *session, end func(*session, *run), pieces ...string) {
 	r := startRun(s)
 	for _, p := range pieces {
@@ -92,7 +90,7 @@ func TestThePanelKeepsItsTranslationsAsQuick(t *testing.T) {
 	r := &run{t: q, req: translation.NewRequest(s.settings, q.input), from: q.from, cancel: func() {}}
 	q.running, q.stale = r, true
 	q.addPiece(r, "素早い")
-	q.moveTo(s.main) // opened in the main window as it runs
+	q.moveTo(s.main)
 	s.main.addPiece(r, "茶色の狐。")
 	s.main.finish(r, "pfnet/plamo-3-translate", nil)
 
@@ -105,7 +103,6 @@ func TestThePanelKeepsItsTranslationsAsQuick(t *testing.T) {
 	}
 }
 
-// keep translates text into tr, finishing cleanly.
 func keep(s *session, text, tr string) {
 	s.main.input = text
 	translated(s, finished, tr)
@@ -173,7 +170,7 @@ func TestADeletedEntryDoesNotShowAgain(t *testing.T) {
 	if n := len(s.history.Entries()); n != 0 {
 		t.Errorf("%d entries after clearing", n)
 	}
-	if _, ok := stored(s); ok { // the dog, the input
+	if _, ok := stored(s); ok {
 		t.Error("a cleared translation still shows without a request")
 	}
 }

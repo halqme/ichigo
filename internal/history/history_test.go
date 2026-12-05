@@ -84,7 +84,7 @@ func TestTheOldestGoPastTheSize(t *testing.T) {
 		t.Errorf("%d entries, from %s to %s", len(ts), ts[0], ts[len(ts)-1])
 	}
 
-	add(t, st, entry("100", "訳")) // already kept: moves up, without growing
+	add(t, st, entry("100", "訳"))
 	if ts := texts(st); len(ts) != Size || ts[0] != "100" || ts[Size-1] != "2" {
 		t.Errorf("%d entries, from %s to %s", len(ts), ts[0], ts[len(ts)-1])
 	}
@@ -149,7 +149,7 @@ func TestAFailedSaveKeepsTheHistory(t *testing.T) {
 	}
 	t.Cleanup(func() { os.Chmod(dir, 0o700) })
 	if err := st.Add(entry("b", "い")); err == nil {
-		t.Skip("the directory is still writable") // as for root
+		t.Skip("the directory is still writable")
 	}
 	if err := st.Clear(); err == nil {
 		t.Error("cleared without saving")
