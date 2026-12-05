@@ -11,12 +11,14 @@ import (
 // Actions that global shortcuts run, the keys of Settings.Shortcuts.
 const (
 	TranslateClipboard = "translateClipboard"
+	QuickTranslate     = "quickTranslate"
 )
 
 // defaultShortcuts are the actions there are and their shortcuts until the
 // user changes them, "" for none.
 var defaultShortcuts = map[string]string{
 	TranslateClipboard: "Alt+Shift+Cmd+T",
+	QuickTranslate:     "Alt+Shift+Cmd+Y",
 }
 
 // Actions returns the actions that shortcuts run, sorted.

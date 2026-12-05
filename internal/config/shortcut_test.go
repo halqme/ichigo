@@ -42,8 +42,13 @@ func TestNormalizeShortcut(t *testing.T) {
 }
 
 func TestShortcutsDefaultAndNone(t *testing.T) {
-	if got := Default().Shortcuts[TranslateClipboard]; got != "Alt+Shift+Cmd+T" {
-		t.Errorf("default shortcut = %q", got)
+	for action, want := range map[string]string{
+		TranslateClipboard: "Alt+Shift+Cmd+T",
+		QuickTranslate:     "Alt+Shift+Cmd+Y",
+	} {
+		if got := Default().Shortcuts[action]; got != want {
+			t.Errorf("default shortcut of %s = %q, want %q", action, got, want)
+		}
 	}
 
 	s, err := Settings{ServerURL: "x:1", Shortcuts: map[string]string{

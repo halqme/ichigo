@@ -45,7 +45,6 @@ func Run() error {
 	mygo.App.WhenReady(func() {
 		s.showMain()
 		s.registerShortcuts()
-		s.quick.registerShortcut()
 	})
 	return mygo.App.Run()
 }
