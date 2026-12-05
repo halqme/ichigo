@@ -30,6 +30,7 @@ type session struct {
 	page        *mygo.WebView
 	settingsWin *mygo.Window
 	settingsTab settingsTab
+	historyWin  historyWindow
 	store       *config.Store
 
 	settings config.Settings
@@ -88,7 +89,7 @@ func newSession(store *config.Store, hist *history.Store) *session {
 // windows returns the app's open windows.
 func (s *session) windows() []*mygo.Window {
 	var ws []*mygo.Window
-	for _, w := range []*mygo.Window{s.win, s.settingsWin, s.quick.win} {
+	for _, w := range []*mygo.Window{s.win, s.settingsWin, s.historyWin.win, s.quick.win} {
 		if w != nil {
 			ws = append(ws, w)
 		}

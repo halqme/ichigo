@@ -97,6 +97,7 @@ func (s *session) menu() *mygo.Menu {
 			{Label: "入れ替え", Click: inMain(s.swap)},
 			{Label: "クリア", Click: inMain(s.clear)},
 			mygo.Separator(),
+			{Label: "履歴", Accelerator: "CmdOrCtrl+Y", Click: do(s.showHistory)},
 			{Label: "用語集…", Accelerator: "CmdOrCtrl+Shift+G", Click: do(func() { s.showSettings(tabPresets) })},
 		}},
 		{Role: mygo.RoleViewMenu},

@@ -3,9 +3,14 @@ package app
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
 
 	"ichigo/internal/history"
+	"ichigo/internal/plamo"
 	"ichigo/internal/translation"
 )
 
@@ -97,5 +102,126 @@ func TestThePanelKeepsItsTranslationsAsQuick(t *testing.T) {
 	}
 	if s.main.from != history.Quick {
 		t.Errorf("the text moved to the main window came from %q", s.main.from)
+	}
+}
+
+// keep translates text into tr, finishing cleanly.
+func keep(s *session, text, tr string) {
+	s.main.input = text
+	translated(s, finished, tr)
+}
+
+func TestTheSearchFindsTheTextOrItsTranslation(t *testing.T) {
+	s := testSession(t)
+	keep(s, "The quick brown fox.", "素早い茶色の狐。")
+	keep(s, "A lazy dog.", "怠け者の犬。")
+	keep(s, "Hello.", "こんにちは。")
+	for query, want := range map[string]string{
+		"":      "Hello.,A lazy dog.,The quick brown fox.",
+		"FOX":   "The quick brown fox.",
+		" 犬 ":   "A lazy dog.",
+		"猫":     "",
+		"quick": "The quick brown fox.",
+	} {
+		s.historyWin.query = query
+		s.findHistory()
+		var got []string
+		for _, e := range s.historyWin.shown {
+			got = append(got, e.Request.Text)
+		}
+		if g := strings.Join(got, ","); g != want {
+			t.Errorf("%q finds %q", query, g)
+		}
+		if s.historyWin.total != 3 {
+			t.Errorf("%q: total %d", query, s.historyWin.total)
+		}
+	}
+}
+
+func TestADeletedEntryDoesNotShowAgain(t *testing.T) {
+	s := testSession(t)
+	keep(s, "The quick brown fox.", "素早い茶色の狐。")
+	keep(s, "A lazy dog.", "怠け者の犬。")
+	fox := translation.NewRequest(s.settings, "The quick brown fox.").Key()
+
+	s.deleteEntry(fox)
+	if n := len(s.history.Entries()); n != 1 {
+		t.Errorf("%d entries after deleting one", n)
+	}
+	if _, ok := s.cache.Get(fox); ok {
+		t.Error("the deleted translation still shows without a request")
+	}
+
+	s.clearHistory()
+	if n := len(s.history.Entries()); n != 0 {
+		t.Errorf("%d entries after clearing", n)
+	}
+	if _, ok := stored(s); ok { // the dog, the input
+		t.Error("a cleared translation still shows without a request")
+	}
+}
+
+func TestTheHistoryWindowSearchesAndDeletes(t *testing.T) {
+	s := testSession(t)
+	keep(s, "The quick brown fox.", "素早い茶色の狐。")
+	keep(s, "A lazy dog.", "怠け者の犬。")
+	s.findHistory()
+	tt := ui.NewTester(s.historyView, 560, 400)
+	if !tt.HasText("素早い茶色の狐。") || !tt.HasText("2 件") {
+		t.Fatalf("texts %q", tt.Texts())
+	}
+
+	if err := tt.Click("履歴を検索"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("dog")
+	if tt.HasText("The quick brown fox.") || !tt.HasText("A lazy dog.") || !tt.HasText("1 件") {
+		t.Errorf("searching dog shows %q", tt.Texts())
+	}
+
+	if err := tt.RightClick("A lazy dog."); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("削除"); err != nil {
+		t.Fatal(err)
+	}
+	if es := s.history.Entries(); len(es) != 1 || es[0].Request.Text != "The quick brown fox." {
+		t.Errorf("after deleting the dog, %d entries", len(es))
+	}
+	if !tt.HasText("見つかりません") {
+		t.Errorf("an empty search shows %q", tt.Texts())
+	}
+}
+
+func TestEntriesShowBriefly(t *testing.T) {
+	now := time.Date(2026, 12, 5, 18, 0, 0, 0, time.Local)
+	for at, want := range map[time.Time]string{
+		time.Date(2026, 12, 5, 9, 5, 0, 0, time.Local):   "09:05",
+		time.Date(2026, 12, 4, 23, 59, 0, 0, time.Local): "12月4日",
+		time.Date(2025, 12, 5, 9, 5, 0, 0, time.Local):   "2025年12月5日",
+	} {
+		if got := formatTime(at, now); got != want {
+			t.Errorf("%v shows as %q, want %q", at, got, want)
+		}
+	}
+
+	if got := preview("  first line\n\n\tsecond  "); got != "first line second" {
+		t.Errorf("preview = %q", got)
+	}
+	if got := []rune(preview(strings.Repeat("あ", 300))); len(got) != 200 {
+		t.Errorf("the preview of 300 characters has %d", len(got))
+	}
+
+	for _, c := range []struct {
+		o    plamo.Options
+		want string
+	}{
+		{plamo.Options{TargetLang: "auto"}, "日⇄英"},
+		{plamo.Options{TargetLang: "ja"}, "自動 → 日本語"},
+		{plamo.Options{TargetLang: "zh-hans", SourceLang: "en"}, "英語 → 中国語（簡体字）"},
+	} {
+		if got := direction(c.o); got != c.want {
+			t.Errorf("%+v shows as %q", c.o, got)
+		}
 	}
 }
