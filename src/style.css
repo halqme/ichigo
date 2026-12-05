@@ -1,0 +1,219 @@
+/* The page is the two panes of the native window: the text and its
+   translation. The window paints around it, so the page is transparent. */
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  font-size: 14px;
+  --surface: #ffffff;
+  --output: #fafaf9;
+  --fg: #1c1c1e;
+  --muted: #8a8a90;
+  --line: #e3e3e0;
+  --accent: #d6334d;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #1d1d1f;
+    --output: #19191b;
+    --fg: #ececee;
+    --muted: #8e8e94;
+    --line: #333336;
+    --accent: #ee5a72;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* Only the panes scroll, and only when their text overflows them: the
+   page itself never moves. */
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: transparent;
+  color: var(--fg);
+}
+
+.panes {
+  height: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.pane {
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  font-size: 1.15rem;
+  line-height: 1.7;
+  overflow: auto;
+  overscroll-behavior: none;
+}
+
+#input {
+  resize: none;
+  outline: none;
+}
+
+#input:focus {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+}
+
+.output {
+  background: var(--output);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.output:empty::before {
+  content: attr(data-placeholder);
+  color: var(--muted);
+}
+
+.output.stale {
+  opacity: 0.5;
+}
+
+@keyframes pulse {
+  to {
+    opacity: 0.25;
+  }
+}
+
+.output.streaming:not(.markdown)::after {
+  content: "";
+  display: inline-block;
+  width: 0.5em;
+  height: 1.1em;
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  background: var(--accent);
+  animation: pulse 0.6s ease-in-out infinite alternate;
+}
+
+.output.markdown {
+  white-space: normal;
+  font-size: 1rem;
+}
+
+/* Markdown preview */
+
+.markdown > :first-child {
+  margin-top: 0;
+}
+
+.markdown h1,
+.markdown h2,
+.markdown h3,
+.markdown h4 {
+  line-height: 1.35;
+  margin: 1.4em 0 0.5em;
+}
+
+.markdown h1 {
+  font-size: 1.6em;
+}
+
+.markdown h2 {
+  font-size: 1.35em;
+  padding-bottom: 0.2em;
+  border-bottom: 1px solid var(--line);
+}
+
+.markdown h3 {
+  font-size: 1.15em;
+}
+
+.markdown p,
+.markdown ul,
+.markdown ol,
+.markdown blockquote,
+.markdown table,
+.markdown pre,
+.markdown figure {
+  margin: 0 0 1em;
+}
+
+.markdown a {
+  color: var(--accent);
+}
+
+.markdown code {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.88em;
+  padding: 0.1em 0.35em;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+}
+
+.markdown pre {
+  padding: 0.8em 1em;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+  overflow: auto;
+  line-height: 1.5;
+}
+
+.markdown pre code {
+  padding: 0;
+  background: none;
+}
+
+.markdown blockquote {
+  padding: 0 1em;
+  border-left: 3px solid var(--line);
+  color: var(--muted);
+}
+
+.markdown table {
+  border-collapse: collapse;
+  display: block;
+  overflow: auto;
+}
+
+.markdown th,
+.markdown td {
+  padding: 0.35em 0.75em;
+  border: 1px solid var(--line);
+}
+
+.markdown th {
+  background: color-mix(in srgb, var(--fg) 5%, transparent);
+}
+
+.markdown img {
+  max-width: 100%;
+}
+
+.markdown hr {
+  border: none;
+  border-top: 1px solid var(--line);
+}
+
+.markdown .diagram {
+  margin-inline: 0;
+  padding: 1em;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  overflow-x: auto;
+  text-align: center;
+}
+
+.markdown .diagram svg {
+  max-width: 100%;
+  height: auto;
+}
+

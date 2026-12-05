@@ -1,0 +1,491 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo"
+
+	"ichigo/internal/plamo"
+)
+
+const (
+	autoTranslateDelay = 500 * time.Millisecond
+	// outputInterval bounds how often a streaming translation is sent to
+	// the page.
+	outputInterval = 50 * time.Millisecond
+)
+
+// session is the app's state: the text, its translation and the settings.
+// The native view and the page show it; only the main thread touches it.
+type session struct {
+	// win is the main window, page its web view of the text and its
+	// translation; the settings, presets included, have a window of their
+	// own, showing the pane of settingsTab.
+	win         *mygo.Window
+	page        *mygo.WebView
+	settingsWin *mygo.Window
+	settingsTab settingsTab
+	store       *SettingsStore
+
+	settings Settings
+	// glossary and context are the active preset's, being edited: the
+	// glossary keeps rows not yet filled in.
+	glossary []plamo.Term
+	context  string
+	input    string
+
+	translation string
+	// stale is set while the translation is the previous one, shown until
+	// the new one starts.
+	stale   bool
+	running *run
+	meta    string
+	err     string
+	timer   *time.Timer
+
+	status serverStatus
+
+	// presetName is the name of the active preset being typed.
+	presetName string
+	// serverURL is the server URL being typed in the settings.
+	serverURL string
+}
+
+type run struct {
+	cancel   context.CancelFunc
+	started  time.Time
+	lastSent time.Time
+}
+
+type serverStatus struct {
+	checking bool
+	ok       bool
+	// text is short, for the toolbar; detail says more.
+	text   string
+	detail string
+	models []string
+}
+
+func newSession(store *SettingsStore) *session {
+	s := &session{store: store, settings: store.Get()}
+	s.loadPreset()
+	return s
+}
+
+// windows returns the app's open windows.
+func (s *session) windows() []*mygo.Window {
+	var ws []*mygo.Window
+	for _, w := range []*mygo.Window{s.win, s.settingsWin} {
+		if w != nil {
+			ws = append(ws, w)
+		}
+	}
+	return ws
+}
+
+// redraw draws every window again, as each shows part of the state.
+func (s *session) redraw() {
+	for _, w := range s.windows() {
+		w.Invalidate()
+	}
+}
+
+// update changes the state from another goroutine, on the main thread.
+func (s *session) update(fn func()) {
+	mygo.RunOnMain(func() {
+		fn()
+		s.redraw()
+	})
+}
+
+// Output is the translation as the page shows it.
+type Output struct {
+	Text      string `json:"text"`
+	Preview   bool   `json:"preview"`
+	Streaming bool   `json:"streaming"`
+	// Stale is set while the previous translation shows, dimmed.
+	Stale bool `json:"stale"`
+}
+
+func (s *session) output() Output {
+	return Output{Text: s.translation, Preview: s.settings.Preview, Streaming: s.running != nil, Stale: s.stale}
+}
+
+func (s *session) sendOutput() {
+	if s.win != nil {
+		OutputChanged.Emit(s.win, s.output())
+	}
+}
+
+// setInput takes the text the user typed in the page.
+func (s *session) setInput(text string) {
+	s.input = text
+	s.scheduleTranslate()
+	s.redraw()
+}
+
+// replaceInput changes the text from the native side, telling the page.
+func (s *session) replaceInput(text string) {
+	s.input = text
+	if s.win != nil {
+		InputReplaced.Emit(s.win, text)
+	}
+}
+
+// scheduleTranslate translates once the user pauses, if they want that.
+func (s *session) scheduleTranslate() {
+	if s.timer != nil {
+		s.timer.Stop()
+		s.timer = nil
+	}
+	if !s.settings.AutoTranslate {
+		return
+	}
+	var t *time.Timer
+	t = time.AfterFunc(autoTranslateDelay, func() {
+		s.update(func() {
+			if s.timer == t {
+				s.translate()
+			}
+		})
+	})
+	s.timer = t
+}
+
+// translate starts translating the input, stopping a translation running.
+func (s *session) translate() {
+	if s.timer != nil {
+		s.timer.Stop()
+		s.timer = nil
+	}
+	if s.running != nil {
+		s.running.cancel()
+		s.running = nil
+	}
+	s.err = ""
+	if strings.TrimSpace(s.input) == "" {
+		s.translation, s.stale, s.meta = "", false, ""
+		s.sendOutput()
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	r := &run{cancel: cancel, started: time.Now()}
+	s.running, s.stale, s.meta = r, true, "翻訳中…"
+	s.sendOutput()
+
+	settings, text := s.settings, s.input
+	opt := plamo.Options{
+		TargetLang: settings.TargetLang,
+		SourceLang: settings.SourceLang,
+		Form:       string(settings.Form),
+		Glossary:   settings.activePreset().Glossary,
+		Context:    settings.activePreset().Context,
+	}
+	go func() {
+		model, err := translateText(ctx, settings, text, opt, func(piece string) error {
+			var current bool
+			mygo.RunOnMain(func() {
+				if current = s.running == r; current {
+					s.addPiece(r, piece)
+				}
+			})
+			if !current {
+				return context.Canceled
+			}
+			return nil
+		})
+		s.update(func() {
+			if s.running != r {
+				return
+			}
+			s.running, s.stale = nil, false
+			if err != nil {
+				s.meta, s.err = "", err.Error()
+			} else {
+				s.meta = shortModel(model) + " · " + formatSeconds(time.Since(r.started))
+			}
+			s.sendOutput()
+		})
+		cancel()
+	}()
+}
+
+func (s *session) addPiece(r *run, piece string) {
+	if s.stale {
+		s.translation, s.stale = "", false
+	}
+	s.translation += piece
+	if time.Since(r.lastSent) >= outputInterval {
+		r.lastSent = time.Now()
+		s.sendOutput()
+	}
+}
+
+func (s *session) stop() {
+	if s.running == nil {
+		return
+	}
+	s.running.cancel()
+	s.running, s.stale, s.meta = nil, false, "停止"
+	s.sendOutput()
+}
+
+func (s *session) clear() {
+	s.replaceInput("")
+	s.translate()
+}
+
+// swap translates the translation back, swapping the languages.
+func (s *session) swap() {
+	if s.running != nil {
+		return
+	}
+	if s.settings.TargetLang != "auto" {
+		next := s.settings
+		from := next.TargetLang
+		if from == "ja-easy" {
+			from = "ja"
+		}
+		to := next.SourceLang
+		if to == "" {
+			to = map[bool]string{true: "ja", false: "en"}[from == "en"]
+		}
+		next.SourceLang, next.TargetLang = from, to
+		if !s.save(next) {
+			return
+		}
+	}
+	if s.translation != "" {
+		s.replaceInput(s.translation)
+	}
+	s.translate()
+}
+
+// save stores the settings, reporting a failure.
+func (s *session) save(next Settings) bool {
+	stored, err := s.store.Set(next)
+	if err != nil {
+		s.err = err.Error()
+		return false
+	}
+	s.settings = stored
+	s.redraw()
+	return true
+}
+
+// changeSettings saves next and translates again with it.
+func (s *session) changeSettings(next Settings) {
+	if s.save(next) {
+		s.translate()
+	}
+}
+
+func (s *session) setPreview(on bool) {
+	next := s.settings
+	next.Preview = on
+	if s.save(next) {
+		s.sendOutput()
+	}
+}
+
+// loadPreset starts editing the active preset.
+func (s *session) loadPreset() {
+	p := s.settings.activePreset()
+	s.glossary, s.context, s.presetName = slices.Clone(p.Glossary), p.Context, p.Name
+}
+
+// presetEdited saves the glossary and context being edited into the
+// active preset.
+func (s *session) presetEdited() {
+	p := Preset{Name: s.settings.Preset, Glossary: s.glossary, Context: s.context}
+	if s.save(s.settings.withPreset(p)) {
+		s.scheduleTranslate()
+	}
+}
+
+// switchPreset saves next, whose active preset differs, and translates
+// with it.
+func (s *session) switchPreset(next Settings) {
+	if !s.save(next) {
+		return
+	}
+	s.loadPreset()
+	if strings.TrimSpace(s.input) != "" {
+		s.translate()
+	}
+}
+
+func (s *session) choosePreset(name string) {
+	next := s.settings
+	next.Preset = name
+	s.switchPreset(next)
+}
+
+func (s *session) newPreset() {
+	s.switchPreset(s.settings.addPreset(Preset{Name: "新しいプリセット"}))
+}
+
+func (s *session) duplicatePreset() {
+	p := s.settings.activePreset()
+	p.Glossary = slices.Clone(p.Glossary)
+	s.switchPreset(s.settings.addPreset(p))
+}
+
+func (s *session) deletePreset() {
+	s.switchPreset(s.settings.deletePreset())
+}
+
+// renamePreset renames the active preset to the name typed.
+func (s *session) renamePreset() {
+	s.save(s.settings.renamePreset(s.presetName))
+}
+
+var presetFilters = []mygo.FileFilter{
+	{Name: "プリセット (JSON)", Extensions: []string{"json"}},
+	{Name: "用語集 (CSV, TSV)", Extensions: []string{"csv", "tsv", "txt"}},
+}
+
+// importPresets reads presets from files the user picks, adding them.
+func (s *session) importPresets() {
+	win := s.settingsWin
+	go func() {
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+			Parent: win, Title: "読み込む", Multiple: true, Filters: presetFilters,
+		})
+		if err != nil || len(paths) == 0 {
+			return
+		}
+		var read []Preset
+		var errs []error
+		for _, path := range paths {
+			p, err := ReadPreset(path)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("%s: %w", filepath.Base(path), err))
+				continue
+			}
+			read = append(read, p)
+		}
+		s.update(func() {
+			next := s.settings
+			for _, p := range read {
+				next = next.addPreset(p)
+			}
+			if len(read) > 0 {
+				s.switchPreset(next)
+			}
+			if err := errors.Join(errs...); err != nil {
+				s.err = err.Error()
+			}
+		})
+	}()
+}
+
+// exportPreset writes the active preset to a file the user picks.
+func (s *session) exportPreset() {
+	win, p := s.settingsWin, s.settings.activePreset()
+	go func() {
+		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
+			Parent: win, Title: "書き出す", DefaultPath: p.Name + ".json", Filters: presetFilters,
+		})
+		if err != nil || path == "" {
+			return
+		}
+		if err := WritePreset(path, p); err != nil {
+			s.update(func() { s.err = "書き出せません: " + err.Error() })
+		}
+	}()
+}
+
+// checkServer shows whether the saved server answers with a model to use.
+func (s *session) checkServer() {
+	s.status = serverStatus{checking: true, text: "確認中…"}
+	settings := s.settings
+	go func() {
+		st, err := checkServer(context.Background(), settings.ServerURL)
+		s.update(func() {
+			if s.settings.ServerURL != settings.ServerURL || s.settings.Model != settings.Model {
+				return // checked again since
+			}
+			model := settings.Model
+			if model == "" {
+				model = st.Translator
+			}
+			switch {
+			case err != nil:
+				s.status = serverStatus{text: "未接続", detail: err.Error()}
+			case model == "":
+				s.status = serverStatus{text: "モデルなし", detail: "PlaMo Translate モデルが見つかりません", models: st.Models}
+			case !slices.Contains(st.Models, model):
+				s.status = serverStatus{text: "モデルなし", detail: model + " が見つかりません", models: st.Models}
+			default:
+				s.status = serverStatus{ok: true, text: shortModel(model), detail: "接続済み · " + shortModel(model), models: st.Models}
+			}
+		})
+	}()
+}
+
+// useServer saves next, whose server, model or other settings changed,
+// checks the server and translates again with it.
+func (s *session) useServer(next Settings) {
+	stored, err := s.store.Set(next)
+	if err != nil {
+		s.status = serverStatus{text: "未接続", detail: err.Error()}
+		return
+	}
+	s.settings, s.serverURL = stored, stored.ServerURL
+	s.checkServer()
+	if strings.TrimSpace(s.input) != "" {
+		s.translate()
+	}
+}
+
+// ServerStatus describes a server.
+type ServerStatus struct {
+	// Models are the ids of the server's models.
+	Models []string
+	// Translator is the PlaMo Translate model among them, "" when there is
+	// none.
+	Translator string
+}
+
+func checkServer(ctx context.Context, serverURL string) (ServerStatus, error) {
+	c, err := plamo.NewClient(serverURL, nil)
+	if err != nil {
+		return ServerStatus{}, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	ids, err := c.Models(ctx)
+	if err != nil {
+		return ServerStatus{}, err
+	}
+	pick, _ := plamo.PickModel(ids)
+	return ServerStatus{Models: ids, Translator: pick}, nil
+}
+
+// translateText translates text with the server and model of settings,
+// and returns the model it used.
+func translateText(ctx context.Context, settings Settings, text string, opt plamo.Options, emit func(string) error) (string, error) {
+	c, err := plamo.NewClient(settings.ServerURL, nil)
+	if err != nil {
+		return "", err
+	}
+	model := settings.Model
+	if model == "" {
+		ids, err := c.Models(ctx)
+		if err != nil {
+			return "", err
+		}
+		var ok bool
+		if model, ok = plamo.PickModel(ids); !ok {
+			return "", errors.New("PlaMo Translate モデルが見つかりません")
+		}
+	}
+	return model, c.TranslateDocument(ctx, model, text, opt, emit)
+}
