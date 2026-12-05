@@ -32,7 +32,7 @@ func (e Editor) Attach() Snapshot {
 	var snap Snapshot
 	mygo.RunOnMain(func() {
 		e.s.typedSeq = 0
-		snap = Snapshot{Input: e.s.input, Output: e.s.output()}
+		snap = Snapshot{Input: e.s.main.input, Output: e.s.output()}
 	})
 	return snap
 }

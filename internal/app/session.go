@@ -18,17 +18,9 @@ import (
 	"ichigo/internal/config"
 )
 
-const (
-	autoTranslateDelay = 500 * time.Millisecond
-	// outputInterval bounds how often a streaming translation is sent to
-	// the page.
-	outputInterval = 50 * time.Millisecond
-	// cacheSize bounds the finished translations kept to show again.
-	cacheSize = 100
-)
-
-// session is the app's state: the text, its translation and the settings.
-// The native view and the page show it; only the main thread touches it.
+// session is the app's state: the settings, and the text of the main
+// window and its translation. The native view and the page show it; only
+// the main thread touches it.
 type session struct {
 	// win is the main window, page its web view of the text and its
 	// translation; the settings, presets included, have a window of their
@@ -44,22 +36,15 @@ type session struct {
 	// glossary keeps rows not yet filled in.
 	glossary []plamo.Term
 	context  string
-	input    string
+	// main is the text of the main window and its translation; its err
+	// also says what failed in the settings.
+	main  *translator
+	quick *quickPanel
 	// typedSeq numbers the last text the page sent, to drop older ones.
 	typedSeq int
-
-	// cache keeps finished translations, to show again without a request.
-	cache       *translation.Cache
-	translation string
-	// cached is set while the translation shown is a stored one.
-	cached bool
-	// stale is set while the translation is the previous one, shown until
-	// the new one starts.
-	stale   bool
-	running *run
-	meta    string
-	err     string
-	timer   *time.Timer
+	// cache keeps finished translations, to show again without a request:
+	// those of every translator.
+	cache *translation.Cache
 
 	status serverStatus
 
@@ -70,15 +55,6 @@ type session struct {
 	nameFocused bool
 	// serverURL is the server URL being typed in the settings.
 	serverURL string
-}
-
-type run struct {
-	key      translation.Key
-	cancel   context.CancelFunc
-	started  time.Time
-	lastSent time.Time
-	// text is the translation streamed so far.
-	text strings.Builder
 }
 
 type serverStatus struct {
@@ -92,6 +68,8 @@ type serverStatus struct {
 
 func newSession(store *config.Store) *session {
 	s := &session{store: store, settings: store.Get(), cache: translation.NewCache(cacheSize)}
+	s.main = newTranslator(&s.settings, s.cache, s.mainChanged)
+	s.quick = newQuickPanel(s)
 	s.loadPreset()
 	return s
 }
@@ -99,7 +77,7 @@ func newSession(store *config.Store) *session {
 // windows returns the app's open windows.
 func (s *session) windows() []*mygo.Window {
 	var ws []*mygo.Window
-	for _, w := range []*mygo.Window{s.win, s.settingsWin} {
+	for _, w := range []*mygo.Window{s.win, s.settingsWin, s.quick.win} {
 		if w != nil {
 			ws = append(ws, w)
 		}
@@ -132,12 +110,22 @@ type Output struct {
 }
 
 func (s *session) output() Output {
-	return Output{Text: s.translation, Preview: s.settings.Preview, Streaming: s.running != nil, Stale: s.stale}
+	m := s.main
+	return Output{Text: m.output, Preview: s.settings.Preview, Streaming: m.running != nil, Stale: m.stale}
 }
 
 func (s *session) sendOutput() {
 	if s.win != nil {
 		OutputChanged.Emit(s.win, s.output())
+	}
+}
+
+// mainChanged shows the main window's translation again: on the page, and
+// in the footer, which tells whether it runs.
+func (s *session) mainChanged() {
+	if s.win != nil {
+		s.sendOutput()
+		s.win.Invalidate()
 	}
 }
 
@@ -148,14 +136,14 @@ func (s *session) typed(seq int, text string) {
 		return
 	}
 	s.typedSeq = seq
-	s.input = text
-	s.scheduleTranslate()
+	s.main.input = text
+	s.main.schedule()
 	s.redraw()
 }
 
 // replaceInput changes the text from the native side, telling the page.
 func (s *session) replaceInput(text string) {
-	s.input = text
+	s.main.input = text
 	if s.win != nil {
 		InputReplaced.Emit(s.win, text)
 	}
@@ -166,134 +154,18 @@ func (s *session) replaceInput(text string) {
 func (s *session) showText(text string) {
 	s.showMain()
 	s.replaceInput(text)
-	s.translate()
+	s.main.translate()
 	s.redraw()
-}
-
-// scheduleTranslate translates once the user pauses, if they want that.
-func (s *session) scheduleTranslate() {
-	if s.timer != nil {
-		s.timer.Stop()
-		s.timer = nil
-	}
-	if !s.settings.AutoTranslate {
-		return
-	}
-	var t *time.Timer
-	t = time.AfterFunc(autoTranslateDelay, func() {
-		s.update(func() {
-			if s.timer == t {
-				s.translate()
-			}
-		})
-	})
-	s.timer = t
-}
-
-// translate starts translating the input, stopping a translation running.
-// A translation finished before under the same conditions shows at once,
-// without a request.
-func (s *session) translate() {
-	if s.timer != nil {
-		s.timer.Stop()
-		s.timer = nil
-	}
-	if s.running != nil {
-		s.running.cancel()
-		s.running = nil
-	}
-	s.err, s.cached = "", false
-	if strings.TrimSpace(s.input) == "" {
-		s.translation, s.stale, s.meta = "", false, ""
-		s.sendOutput()
-		return
-	}
-	settings, text := s.settings, s.input
-	req := translation.NewRequest(settings, text)
-	key := req.Key()
-	if e, ok := s.cache.Get(key); ok {
-		s.translation, s.stale, s.cached = e.Text, false, true
-		s.meta = shortModel(e.Model) + " · 前回の訳"
-		s.sendOutput()
-		return
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	r := &run{key: key, cancel: cancel, started: time.Now()}
-	s.running, s.stale, s.meta = r, true, "翻訳中…"
-	s.sendOutput()
-
-	go func() {
-		model, err := translateText(ctx, settings, text, req.Options, func(piece string) error {
-			var current bool
-			mygo.RunOnMain(func() {
-				if current = s.running == r; current {
-					s.addPiece(r, piece)
-				}
-			})
-			if !current {
-				return context.Canceled
-			}
-			return nil
-		})
-		s.update(func() { s.finish(r, model, err) })
-		cancel()
-	}()
-}
-
-// finish ends r, translated by model, unless it was stopped or another
-// run replaced it. Only a translation finished without an error is
-// stored.
-func (s *session) finish(r *run, model string, err error) {
-	if s.running != r {
-		return
-	}
-	s.running, s.stale = nil, false
-	if err != nil {
-		s.meta, s.err = "", err.Error()
-	} else {
-		s.translation = r.text.String()
-		s.cache.Add(r.key, translation.Entry{Text: s.translation, Model: model})
-		s.meta = shortModel(model) + " · " + formatSeconds(time.Since(r.started))
-	}
-	s.sendOutput()
-}
-
-// retranslate translates the input again, forgetting the translation
-// stored under the same conditions.
-func (s *session) retranslate() {
-	s.cache.Remove(translation.NewRequest(s.settings, s.input).Key())
-	s.translate()
-}
-
-func (s *session) addPiece(r *run, piece string) {
-	if s.stale {
-		s.translation, s.stale = "", false
-	}
-	r.text.WriteString(piece)
-	s.translation += piece
-	if time.Since(r.lastSent) >= outputInterval {
-		r.lastSent = time.Now()
-		s.sendOutput()
-	}
-}
-
-func (s *session) stop() {
-	if s.running == nil {
-		return
-	}
-	s.running.cancel()
-	s.running, s.stale, s.meta = nil, false, "停止"
-	s.sendOutput()
 }
 
 func (s *session) clear() {
 	s.replaceInput("")
-	s.translate()
+	s.main.translate()
 }
 
 // swap translates the translation back, swapping the languages.
 func (s *session) swap() {
-	if s.running != nil {
+	if s.main.running != nil {
 		return
 	}
 	if s.settings.TargetLang != "auto" {
@@ -311,17 +183,17 @@ func (s *session) swap() {
 			return
 		}
 	}
-	if s.translation != "" {
-		s.replaceInput(s.translation)
+	if s.main.output != "" {
+		s.replaceInput(s.main.output)
 	}
-	s.translate()
+	s.main.translate()
 }
 
 // save stores the settings, reporting a failure.
 func (s *session) save(next config.Settings) bool {
 	stored, err := s.store.Set(next)
 	if err != nil {
-		s.err = err.Error()
+		s.main.err = err.Error()
 		return false
 	}
 	s.settings = stored
@@ -332,7 +204,7 @@ func (s *session) save(next config.Settings) bool {
 // changeSettings saves next and translates again with it.
 func (s *session) changeSettings(next config.Settings) {
 	if s.save(next) {
-		s.translate()
+		s.main.translate()
 	}
 }
 
@@ -355,7 +227,7 @@ func (s *session) loadPreset() {
 func (s *session) presetEdited() {
 	p := config.Preset{Name: s.settings.Preset, Glossary: s.glossary, Context: s.context}
 	if s.save(s.settings.WithPreset(p)) {
-		s.scheduleTranslate()
+		s.main.schedule()
 	}
 }
 
@@ -366,8 +238,8 @@ func (s *session) switchPreset(next config.Settings) {
 		return
 	}
 	s.loadPreset()
-	if strings.TrimSpace(s.input) != "" {
-		s.translate()
+	if strings.TrimSpace(s.main.input) != "" {
+		s.main.translate()
 	}
 }
 
@@ -437,7 +309,7 @@ func (s *session) importPresets() {
 				s.switchPreset(next)
 			}
 			if err := errors.Join(errs...); err != nil {
-				s.err = err.Error()
+				s.main.err = err.Error()
 			}
 		})
 	}()
@@ -454,7 +326,7 @@ func (s *session) exportPreset() {
 			return
 		}
 		if err := config.WritePreset(path, p); err != nil {
-			s.update(func() { s.err = "書き出せません: " + err.Error() })
+			s.update(func() { s.main.err = "書き出せません: " + err.Error() })
 		}
 	}()
 }
@@ -497,8 +369,8 @@ func (s *session) useServer(next config.Settings) {
 	}
 	s.settings, s.serverURL = stored, stored.ServerURL
 	s.checkServer()
-	if strings.TrimSpace(s.input) != "" {
-		s.translate()
+	if strings.TrimSpace(s.main.input) != "" {
+		s.main.translate()
 	}
 }
 
@@ -524,25 +396,4 @@ func checkServer(ctx context.Context, serverURL string) (ServerStatus, error) {
 	}
 	pick, _ := plamo.PickModel(ids)
 	return ServerStatus{Models: ids, Translator: pick}, nil
-}
-
-// translateText translates text with the server and model of settings,
-// and returns the model it used.
-func translateText(ctx context.Context, settings config.Settings, text string, opt plamo.Options, emit func(string) error) (string, error) {
-	c, err := plamo.NewClient(settings.ServerURL, nil)
-	if err != nil {
-		return "", err
-	}
-	model := settings.Model
-	if model == "" {
-		ids, err := c.Models(ctx)
-		if err != nil {
-			return "", err
-		}
-		var ok bool
-		if model, ok = plamo.PickModel(ids); !ok {
-			return "", errors.New("PlaMo Translate モデルが見つかりません")
-		}
-	}
-	return model, c.TranslateDocument(ctx, model, text, opt, emit)
 }
