@@ -66,3 +66,21 @@ func TestTranslateDocumentKeepsWhitespaceAroundProse(t *testing.T) {
 		t.Errorf("translation = %q", got)
 	}
 }
+
+func TestAutoDirectionFollowsTheScript(t *testing.T) {
+	for text, want := range map[string]string{
+		"ログイン\nトークン確認\n有効":                      "ja→en",
+		"`auth.verify()` でトークンを検証します。":          "ja→en",
+		"The meeting has been moved to Friday.": "en→ja",
+		"Use the 漢字 field.":                     "en→ja",
+		"1234":                                  "en→ja",
+	} {
+		o := Options{TargetLang: "auto", Form: "polite"}.resolve(text)
+		if got := o.SourceLang + "→" + o.TargetLang; got != want || o.Form != "" {
+			t.Errorf("%q: %s (form %q), want %s", text, got, o.Form, want)
+		}
+	}
+	if o := (Options{TargetLang: "ko"}).resolve("こんにちは"); o.TargetLang != "ko" || o.SourceLang != "" {
+		t.Errorf("a chosen language changed: %+v", o)
+	}
+}

@@ -22,6 +22,7 @@ func (c *Client) TranslateDocument(ctx context.Context, model, text string, opt 
 		}
 		return emit(s)
 	}
+	opt = opt.resolve(text)
 	var history []Turn
 	for _, b := range document.Blocks(text) {
 		switch b.Kind {

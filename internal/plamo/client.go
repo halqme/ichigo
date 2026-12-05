@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"unicode"
 )
 
 // Client calls one server.
@@ -107,7 +108,8 @@ type Term struct {
 // Empty fields are left out.
 type Options struct {
 	// TargetLang is a language code such as "ja", "en", "zh-hans" or
-	// "ja-easy"; "auto" (or "") switches between Japanese and English.
+	// "ja-easy"; "auto" (or "") translates Japanese into English and other
+	// text into Japanese.
 	TargetLang string
 	// SourceLang needs a concrete TargetLang; "" detects it.
 	SourceLang string
@@ -239,4 +241,37 @@ func checkStatus(res *http.Response) error {
 		return fmt.Errorf("%s (HTTP %d)", body.Error.Error(), res.StatusCode)
 	}
 	return fmt.Errorf("サーバーエラー: HTTP %d %s", res.StatusCode, strings.TrimSpace(string(b)))
+}
+
+// resolve replaces the automatic switch between Japanese and English by
+// the direction text needs. The model's own switch leaves short Japanese,
+// such as a list of labels, as it is, so the direction is decided here,
+// once for the whole text, from its scripts.
+func (o Options) resolve(text string) Options {
+	if o.TargetLang != "" && o.TargetLang != "auto" {
+		return o
+	}
+	if isMostlyJapanese(text) {
+		o.SourceLang, o.TargetLang = "ja", "en"
+	} else {
+		o.SourceLang, o.TargetLang = "en", "ja"
+	}
+	o.Form = ""
+	return o
+}
+
+// isMostlyJapanese tells whether text is written more in kana and kanji
+// than in Latin letters, a Japanese character counting for a few letters
+// as it holds about a syllable.
+func isMostlyJapanese(text string) bool {
+	japanese, latin := 0, 0
+	for _, r := range text {
+		switch {
+		case unicode.In(r, unicode.Hiragana, unicode.Katakana, unicode.Han):
+			japanese++
+		case unicode.Is(unicode.Latin, r):
+			latin++
+		}
+	}
+	return japanese > 0 && japanese*3 >= latin
 }
