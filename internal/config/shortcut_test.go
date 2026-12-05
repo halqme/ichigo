@@ -26,17 +26,17 @@ func TestNormalizeShortcut(t *testing.T) {
 			t.Errorf("NormalizeShortcut(%q) = %q, %v; want %q", in, got, err, want)
 		}
 	}
-	for _, bad := range []string{
-		"T",           // types text
-		"Shift+T",     // types text
-		"Hyper+T",     // no such modifier
-		"Cmd+",        // no key
-		"Cmd+Shift",   // no key
-		"Cmd+F25",     // no such key
-		"Cmd+Unknown", // no such key
+	for why, bad := range map[string]string{
+		"no modifier":           "T",
+		"only shift types text": "Shift+T",
+		"unknown modifier":      "Hyper+T",
+		"no key":                "Cmd+",
+		"only modifiers":        "Cmd+Shift",
+		"function key past F24": "Cmd+F25",
+		"unknown key":           "Cmd+Unknown",
 	} {
 		if got, err := NormalizeShortcut(bad); err == nil {
-			t.Errorf("NormalizeShortcut(%q) = %q, want an error", bad, got)
+			t.Errorf("%s: NormalizeShortcut(%q) = %q, want an error", why, bad, got)
 		}
 	}
 }
@@ -83,9 +83,9 @@ func TestShortcutsCannotBeShared(t *testing.T) {
 	}
 }
 
-func TestShortcutsPersist(t *testing.T) {
+func loadSettingsWithoutShortcuts(t *testing.T) (*Store, string) {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "settings.json")
-	// A file from before shortcuts could be set has the default.
 	if err := os.WriteFile(path, []byte(`{"serverURL": "http://h:1"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -93,10 +93,26 @@ func TestShortcutsPersist(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cur := st.Get()
-	if cur.Shortcuts[TranslateClipboard] != "Alt+Shift+Cmd+T" {
-		t.Errorf("loaded %v", cur.Shortcuts)
+	return st, path
+}
+
+func TestSettingsWithoutShortcutsGetTheDefaults(t *testing.T) {
+	st, _ := loadSettingsWithoutShortcuts(t)
+	if got := st.Get().Shortcuts[TranslateClipboard]; got != "Alt+Shift+Cmd+T" {
+		t.Errorf("loaded %q", got)
 	}
+}
+
+func TestGetReturnsACopyOfTheShortcuts(t *testing.T) {
+	st, _ := loadSettingsWithoutShortcuts(t)
+	if got := st.Get().Shortcuts[TranslateClipboard]; got != "Alt+Shift+Cmd+T" {
+		t.Errorf("stored %q", got)
+	}
+}
+
+func TestShortcutsPersist(t *testing.T) {
+	st, path := loadSettingsWithoutShortcuts(t)
+	cur := st.Get()
 
 	next := cur.WithShortcut(TranslateClipboard, "ctrl+option+j")
 	if cur.Shortcuts[TranslateClipboard] != "Alt+Shift+Cmd+T" {
@@ -105,7 +121,6 @@ func TestShortcutsPersist(t *testing.T) {
 	if _, err := st.Set(next); err != nil {
 		t.Fatal(err)
 	}
-	st.Get().Shortcuts[TranslateClipboard] = "Cmd+X" // a copy
 	if got := st.Get().Shortcuts[TranslateClipboard]; got != "Ctrl+Alt+J" {
 		t.Errorf("stored %q", got)
 	}
