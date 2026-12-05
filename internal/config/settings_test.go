@@ -98,3 +98,35 @@ func TestSettingsSavedBeforeTheHistoryKeepIt(t *testing.T) {
 		t.Error("the history is off")
 	}
 }
+
+func TestTheSelectionShowsInTheQuickPanelUnlessSetOtherwise(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(path, []byte(`{"serverURL": "http://h:1"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	st, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := st.Get().SelectionOutput; got != OutputQuick {
+		t.Errorf("settings saved before the setting show the selection in %q", got)
+	}
+
+	next := st.Get()
+	next.SelectionOutput = OutputMain
+	if _, err := st.Set(next); err != nil {
+		t.Fatal(err)
+	}
+	again, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := again.Get().SelectionOutput; got != OutputMain {
+		t.Errorf("reloaded %q", got)
+	}
+
+	next.SelectionOutput = "menubar"
+	if _, err := st.Set(next); err == nil {
+		t.Error("saved an output there is not")
+	}
+}

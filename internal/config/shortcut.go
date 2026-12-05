@@ -12,11 +12,13 @@ import (
 const (
 	TranslateClipboard = "translateClipboard"
 	QuickTranslate     = "quickTranslate"
+	TranslateSelection = "translateSelection"
 )
 
 var defaultShortcuts = map[string]string{
 	TranslateClipboard: "Alt+Shift+Cmd+T",
 	QuickTranslate:     "Alt+Shift+Cmd+Y",
+	TranslateSelection: "Alt+Shift+Cmd+U",
 }
 
 // Actions returns the actions that shortcuts run, sorted.

@@ -14,6 +14,7 @@ import (
 
 	"ichigo/internal/history"
 	"ichigo/internal/plamo"
+	"ichigo/internal/selection"
 	"ichigo/internal/translation"
 
 	"ichigo/internal/config"
@@ -42,6 +43,11 @@ type session struct {
 	// also says what failed in the settings.
 	main  *translator
 	quick *quickPanel
+	// selection reads what translateSelection translates, and shows tells
+	// what came of it.
+	selection selectionReader
+	shows     selectionShows
+	notice    *noticePanel
 	// typedSeq numbers the last text the page sent, to drop older ones.
 	typedSeq int
 	// cache keeps finished translations, to show again without a request:
@@ -81,6 +87,7 @@ func newSession(store *config.Store, hist *history.Store) *session {
 	s.main = newTranslator(&s.settings, s.cache, s.mainChanged)
 	s.main.onFinished = s.record
 	s.quick = newQuickPanel(s)
+	s.selection, s.shows, s.notice = selection.Reader{}, windowShows{s}, &noticePanel{}
 	s.loadPreset()
 	s.cacheHistory()
 	return s

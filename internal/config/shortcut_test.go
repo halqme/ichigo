@@ -45,6 +45,7 @@ func TestShortcutsDefaultAndNone(t *testing.T) {
 	for action, want := range map[string]string{
 		TranslateClipboard: "Alt+Shift+Cmd+T",
 		QuickTranslate:     "Alt+Shift+Cmd+Y",
+		TranslateSelection: "Alt+Shift+Cmd+U",
 	} {
 		if got := Default().Shortcuts[action]; got != want {
 			t.Errorf("default shortcut of %s = %q, want %q", action, got, want)
