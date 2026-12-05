@@ -209,6 +209,72 @@ func (s *session) generalPane(c *ui.Context, t *ui.Theme) {
 			s.save(next)
 		}
 	})
+
+	groupTitle(c, "ショートカット")
+	var rows []func()
+	for _, a := range shortcutActions() {
+		rows = append(rows, func() { s.shortcutRow(c, t, a) })
+	}
+	group(c, t, rows...)
+}
+
+func (s *session) shortcutRow(c *ui.Context, t *ui.Theme, a shortcutAction) {
+	ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+		ui.Text(c, a.title)
+		if note := s.shortcutErrs[a.id]; note != "" {
+			ui.Text(c, note).FontSize(12).TextColor(t.Danger).Wrap()
+		}
+	})
+
+	acc := s.settings.Shortcuts[a.id]
+	field := ui.Box(c.Key(a.id)).Focusable().Role(ui.RoleButton).Label(a.title+"のショートカット").
+		MinWidth(110).Padding(4, 10).Radius(6).Background(t.Background).Border(1, t.Border).Center()
+	field.HandleInput(func(ev ui.InputEvent) bool {
+		if s.recording != a.id || ev.Kind != ui.InputKeyDown || ev.Key == ui.KeyUnknown {
+			return false
+		}
+		s.recordKey(a, ev.Mods, ev.Key)
+		s.redraw()
+		return true
+	})
+	field.OnUnmount(func() {
+		if s.recording == a.id {
+			s.stopRecording()
+		}
+	})
+	if field.Clicked() {
+		if s.recording == a.id {
+			s.stopRecording()
+		} else {
+			s.startRecording(a)
+		}
+	}
+	if s.recording == a.id {
+		focused := field.Focused()
+		switch {
+		case !c.WindowActive() || s.recordingFocused && !focused:
+			s.stopRecording()
+		case !focused:
+			field.Focus()
+		default:
+			s.recordingFocused = true
+		}
+	}
+
+	text, color := shortcutText(acc), t.Text
+	switch {
+	case s.recording == a.id:
+		text, color = "キーを入力", t.TextMuted
+		field.Border(2, t.Accent)
+	case acc == "":
+		text, color = "なし", t.TextMuted
+	}
+	field.Children(func() {
+		ui.Text(c, text).TextColor(color)
+	})
+	ui.Button(c, "×").Label("ショートカットを削除").Disabled(acc == "" || s.recording == a.id).OnClick(func() {
+		s.setShortcut(a, "")
+	})
 }
 
 // withServerURL is the settings with the server URL typed.

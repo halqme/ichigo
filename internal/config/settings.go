@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -49,6 +50,9 @@ type Settings struct {
 	AutoTranslate bool `json:"autoTranslate"`
 	// Preview shows the translation rendered as Markdown.
 	Preview bool `json:"preview"`
+	// Shortcuts are the global shortcuts of the actions, as accelerators
+	// ("Alt+Shift+Cmd+T"), "" for none. An action missing has its default.
+	Shortcuts map[string]string `json:"shortcuts"`
 }
 
 func Default() Settings {
@@ -91,6 +95,9 @@ func (s Settings) normalize() (Settings, error) {
 		return s, fmt.Errorf("文体が不正です: %q", s.Form)
 	}
 	s.Presets, s.Preset = normalizePresets(s.Presets, s.Preset)
+	if s.Shortcuts, err = normalizeShortcuts(s.Shortcuts); err != nil {
+		return s, err
+	}
 	return s, nil
 }
 
@@ -130,6 +137,7 @@ func (st *Store) Get() Settings {
 	defer st.mu.Unlock()
 	s := st.cur
 	s.Presets = slices.Clone(s.Presets)
+	s.Shortcuts = maps.Clone(s.Shortcuts)
 	return s
 }
 

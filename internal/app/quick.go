@@ -1,15 +1,9 @@
 package app
 
 import (
-	"log"
-
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
-
-// quickShortcut shows the quick panel from any app, translating the
-// clipboard, or hides it.
-const quickShortcut = "CmdOrCtrl+Shift+Alt+Y"
 
 const (
 	quickWidth, quickHeight = 460, 320
@@ -40,17 +34,6 @@ func newQuickPanel(s *session) *quickPanel {
 		}
 	})
 	return p
-}
-
-// registerShortcut registers quickShortcut. The app runs without it, so a
-// failure is only logged. It must run once the app is ready.
-func (p *quickPanel) registerShortcut() {
-	err := mygo.GlobalShortcut.RegisterWith(quickShortcut, mygo.GlobalShortcutOptions{
-		Description: "Translate the clipboard in a panel",
-	}, p.toggle)
-	if err != nil {
-		log.Printf("cannot register the shortcut %s: %v", quickShortcut, err)
-	}
 }
 
 // toggle shows the panel with the clipboard's text, or hides it.

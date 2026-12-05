@@ -55,6 +55,10 @@ type session struct {
 	nameFocused bool
 	// serverURL is the server URL being typed in the settings.
 	serverURL string
+
+	recording        string
+	recordingFocused bool
+	shortcutErrs     map[string]string
 }
 
 type serverStatus struct {
@@ -67,7 +71,7 @@ type serverStatus struct {
 }
 
 func newSession(store *config.Store) *session {
-	s := &session{store: store, settings: store.Get(), cache: translation.NewCache(cacheSize)}
+	s := &session{store: store, settings: store.Get(), cache: translation.NewCache(cacheSize), shortcutErrs: map[string]string{}}
 	s.main = newTranslator(&s.settings, s.cache, s.mainChanged)
 	s.quick = newQuickPanel(s)
 	s.loadPreset()
