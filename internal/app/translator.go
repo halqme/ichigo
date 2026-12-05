@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo"
 
 	"ichigo/internal/config"
+	"ichigo/internal/history"
 	"ichigo/internal/plamo"
 	"ichigo/internal/translation"
 )
@@ -27,6 +28,7 @@ const (
 // touches it.
 type translator struct {
 	input  string
+	from   history.Origin
 	output string
 	// cached is set while the translation shown is a stored one.
 	cached bool
@@ -42,7 +44,8 @@ type translator struct {
 	cache    *translation.Cache
 	// changed shows the translation again: as it starts, stops and ends,
 	// and at most every outputInterval while it streams.
-	changed func()
+	changed    func()
+	onFinished func(req translation.Request, text, model string, from history.Origin)
 	// onMain runs fn on the main thread and waits for it to return.
 	onMain func(fn func())
 }
@@ -51,7 +54,8 @@ type translator struct {
 type run struct {
 	// t is the translator the run streams into; moveTo changes it.
 	t        *translator
-	key      translation.Key
+	req      translation.Request
+	from     history.Origin
 	cancel   context.CancelFunc
 	started  time.Time
 	lastSent time.Time
@@ -60,7 +64,10 @@ type run struct {
 }
 
 func newTranslator(settings *config.Settings, cache *translation.Cache, changed func()) *translator {
-	return &translator{settings: settings, cache: cache, changed: changed, onMain: mygo.RunOnMain}
+	return &translator{
+		from: history.Main, settings: settings, cache: cache, changed: changed,
+		onFinished: func(translation.Request, string, string, history.Origin) {}, onMain: mygo.RunOnMain,
+	}
 }
 
 // schedule translates once the user pauses typing, if they want that.
@@ -113,7 +120,7 @@ func (t *translator) translate() {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	r := &run{t: t, key: key, cancel: cancel, started: time.Now()}
+	r := &run{t: t, req: req, from: t.from, cancel: cancel, started: time.Now()}
 	t.running, t.stale, t.meta = r, true, "翻訳中…"
 	t.changed()
 
@@ -135,9 +142,6 @@ func (t *translator) translate() {
 	}()
 }
 
-// finish ends r, translated by model, unless it was stopped or another
-// run replaced it. Only a translation finished without an error is
-// stored.
 func (t *translator) finish(r *run, model string, err error) {
 	if t.running != r {
 		return
@@ -147,7 +151,8 @@ func (t *translator) finish(r *run, model string, err error) {
 		t.meta, t.err = "", err.Error()
 	} else {
 		t.output = r.text.String()
-		t.cache.Add(r.key, translation.Entry{Text: t.output, Model: model})
+		t.cache.Add(r.req.Key(), translation.Entry{Text: t.output, Model: model})
+		t.onFinished(r.req, t.output, model, r.from)
 		t.meta = shortModel(model) + " · " + formatSeconds(time.Since(r.started))
 	}
 	t.changed()
@@ -191,7 +196,8 @@ func (t *translator) moveTo(dst *translator) {
 	if dst.running != nil {
 		dst.running.cancel()
 	}
-	dst.input, dst.output, dst.cached, dst.stale, dst.meta, dst.err = t.input, t.output, t.cached, t.stale, t.meta, t.err
+	dst.input, dst.from = t.input, t.from
+	dst.output, dst.cached, dst.stale, dst.meta, dst.err = t.output, t.cached, t.stale, t.meta, t.err
 	dst.running, t.running = t.running, nil
 	if dst.running != nil {
 		dst.running.t = dst

@@ -84,3 +84,17 @@ func TestSettingsStorePersists(t *testing.T) {
 		t.Error("loaded a broken file")
 	}
 }
+
+func TestSettingsSavedBeforeTheHistoryKeepIt(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(path, []byte(`{"serverURL":"http://h:1","targetLang":"ja"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	st, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !st.Get().History {
+		t.Error("the history is off")
+	}
+}

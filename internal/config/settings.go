@@ -53,10 +53,11 @@ type Settings struct {
 	// Shortcuts are the global shortcuts of the actions, as accelerators
 	// ("Alt+Shift+Cmd+T"), "" for none. An action missing has its default.
 	Shortcuts map[string]string `json:"shortcuts"`
+	History   bool              `json:"history"`
 }
 
 func Default() Settings {
-	s, _ := Settings{ServerURL: DefaultServerURL, TargetLang: "auto", AutoTranslate: true}.normalize()
+	s, _ := Settings{ServerURL: DefaultServerURL, TargetLang: "auto", AutoTranslate: true, History: true}.normalize()
 	return s
 }
 
@@ -153,18 +154,22 @@ func (st *Store) Set(s Settings) (Settings, error) {
 	}
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	if err := writeFileAtomic(st.path, b); err != nil {
+	if err := WriteFileAtomic(st.path, b); err != nil {
 		return Settings{}, fmt.Errorf("設定を保存できません: %w", err)
 	}
 	st.cur = s
 	return s, nil
 }
 
-func writeFileAtomic(path string, b []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+// WriteFileAtomic writes b to the file at path, making its directory: a
+// reader finds the old file or the new one, never a part of it. Only the
+// user can read the file.
+func WriteFileAtomic(path string, b []byte) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".settings-*.json")
+	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+"-*")
 	if err != nil {
 		return err
 	}

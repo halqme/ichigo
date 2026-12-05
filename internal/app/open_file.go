@@ -9,6 +9,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo"
+
+	"ichigo/internal/history"
 )
 
 // maxOpenFileSize is the largest file the app opens, in bytes.
@@ -24,7 +26,7 @@ func (s *session) openFile(path string) {
 			log.Printf("cannot open %s: %v", path, err)
 			return
 		}
-		mygo.App.WhenReady(func() { s.showText(text) })
+		mygo.App.WhenReady(func() { s.showText(text, history.File) })
 	}()
 }
 

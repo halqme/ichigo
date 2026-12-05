@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"ichigo/internal/history"
 	"ichigo/internal/plamo"
 	"ichigo/internal/translation"
 
@@ -29,6 +30,7 @@ type session struct {
 	page        *mygo.WebView
 	settingsWin *mygo.Window
 	settingsTab settingsTab
+	historyWin  historyWindow
 	store       *config.Store
 
 	settings config.Settings
@@ -44,7 +46,8 @@ type session struct {
 	typedSeq int
 	// cache keeps finished translations, to show again without a request:
 	// those of every translator.
-	cache *translation.Cache
+	cache   *translation.Cache
+	history *history.Store
 
 	status serverStatus
 
@@ -70,18 +73,23 @@ type serverStatus struct {
 	models []string
 }
 
-func newSession(store *config.Store) *session {
-	s := &session{store: store, settings: store.Get(), cache: translation.NewCache(cacheSize), shortcutErrs: map[string]string{}}
+func newSession(store *config.Store, hist *history.Store) *session {
+	s := &session{
+		store: store, settings: store.Get(), cache: translation.NewCache(cacheSize), history: hist,
+		shortcutErrs: map[string]string{},
+	}
 	s.main = newTranslator(&s.settings, s.cache, s.mainChanged)
+	s.main.onFinished = s.record
 	s.quick = newQuickPanel(s)
 	s.loadPreset()
+	s.cacheHistory()
 	return s
 }
 
 // windows returns the app's open windows.
 func (s *session) windows() []*mygo.Window {
 	var ws []*mygo.Window
-	for _, w := range []*mygo.Window{s.win, s.settingsWin, s.quick.win} {
+	for _, w := range []*mygo.Window{s.win, s.settingsWin, s.historyWin.win, s.quick.win} {
 		if w != nil {
 			ws = append(ws, w)
 		}
@@ -140,7 +148,7 @@ func (s *session) typed(seq int, text string) {
 		return
 	}
 	s.typedSeq = seq
-	s.main.input = text
+	s.main.input, s.main.from = text, history.Main
 	s.main.schedule()
 	s.redraw()
 }
@@ -153,11 +161,10 @@ func (s *session) replaceInput(text string) {
 	}
 }
 
-// showText shows the main window with text in place of the input, and
-// translates it.
-func (s *session) showText(text string) {
+func (s *session) showText(text string, from history.Origin) {
 	s.showMain()
 	s.replaceInput(text)
+	s.main.from = from
 	s.main.translate()
 	s.redraw()
 }
@@ -189,6 +196,7 @@ func (s *session) swap() {
 	}
 	if s.main.output != "" {
 		s.replaceInput(s.main.output)
+		s.main.from = history.Main
 	}
 	s.main.translate()
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo"
 
 	"ichigo/internal/config"
+	"ichigo/internal/history"
 )
 
 // Run runs the app until it quits.
@@ -25,7 +26,11 @@ func Run() error {
 	if err != nil {
 		log.Printf("starting from the default settings: %v", err)
 	}
-	s := newSession(store)
+	hist, err := history.Load(filepath.Join(dir, "history.json"))
+	if err != nil {
+		log.Printf("starting from an empty history: %v", err)
+	}
+	s := newSession(store, hist)
 	mygo.Bind(Editor{s})
 
 	mygo.App.SetMenu(s.menu())
