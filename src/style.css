@@ -9,7 +9,8 @@
   --fg: #1c1c1e;
   --muted: #8a8a90;
   --line: #e3e3e0;
-  --accent: #d6334d;
+  /* The accent the user chose in System Settings, as the native window's. */
+  --accent: -apple-system-control-accent;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -19,7 +20,6 @@
     --fg: #ececee;
     --muted: #8e8e94;
     --line: #333336;
-    --accent: #ee5a72;
   }
 }
 
