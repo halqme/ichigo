@@ -18,6 +18,21 @@ llama-server -hf pfnet/plamo-3-translate-2b-GGUF:Q4_K_M --port 8080
 
 アプリは既定で `http://127.0.0.1:8080` に接続します。別のマシンのサーバーを使うときは、設定（⌘,）でアドレスを変えてください。サーバーに複数のモデルがあれば、名前に `plamo` と `translate` を含むものを自動で選びます。
 
+## インストール
+
+[Releases](https://github.com/halqme/ichigo/releases) の `.dmg` を開き、ichigo を「アプリケーション」にドラッグします。
+
+Apple の公証を受けていないため、初回は macOS に止められます。次のどちらかで開けます。
+
+- 一度開こうとしてから、システム設定 › プライバシーとセキュリティ の「このまま開く」を押す
+- ターミナルで隔離属性を外す
+
+  ```sh
+  xattr -dr com.apple.quarantine /Applications/ichigo.app
+  ```
+
+ソースからビルドすれば、この手順は要りません（下の「ビルド」）。
+
 ## 使い方
 
 | 操作 | ショートカット |
@@ -45,3 +60,7 @@ go test ./...
 ```sh
 ICHIGO_SERVER=http://127.0.0.1:8080 go test ./internal/plamo -run Server -v
 ```
+
+## ライセンス
+
+[MIT](LICENSE)
