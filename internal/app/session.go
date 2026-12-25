@@ -34,7 +34,11 @@ type session struct {
 	settingsWin *mygo.Window
 	settingsTab settingsTab
 	historyWin  historyWindow
-	store       *config.Store
+	// tray is the menu bar icon, hidden while the app is in the Dock; nil
+	// if it could not be made.
+	tray     *mygo.Tray
+	trayIcon []byte
+	store    *config.Store
 
 	settings config.Settings
 	// glossary and context are the active preset's, being edited: the
@@ -62,6 +66,11 @@ type session struct {
 	// presetName is the name of the active preset being typed, which
 	// applies as the field loses the focus or Enter is pressed.
 	presetName string
+	// menuBarErr and loginErr are why changing where the app shows and
+	// opening it at login failed; openAtLogin is as the settings opened.
+	menuBarErr  string
+	loginErr    string
+	openAtLogin bool
 	// serverURL is the server URL being typed in the settings.
 	serverURL string
 

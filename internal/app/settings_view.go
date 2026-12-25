@@ -246,6 +246,15 @@ func (s *session) generalPane() {
 		})
 	})
 
+	groupTitle("起動")
+	group(func() {
+		s.labelErr("メニューバーに常駐", func() string { return s.menuBarErr })
+		s.toggle("メニューバーに常駐", func() bool { return s.settings.MenuBar }, s.setMenuBar)
+	}, func() {
+		s.labelErr("ログイン時に開く", func() string { return s.loginErr })
+		s.toggle("ログイン時に開く", func() bool { return s.openAtLogin }, s.setOpenAtLogin)
+	})
+
 	groupTitle("ショートカット")
 	var rows []func()
 	for _, a := range shortcutActions() {

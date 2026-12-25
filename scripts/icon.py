@@ -1,5 +1,6 @@
 """Draws resources/icon.png: a strawberry on a rounded square, in the grid
-of macOS icons (an 824 px square on a 1024 px canvas). Run with
+of macOS icons (an 824 px square on a 1024 px canvas); and
+resources/tray.png, its menu bar template. Run with
 `python3 scripts/icon.py`."""
 
 import math
@@ -101,4 +102,25 @@ d.rounded_rectangle((cx - 14 * S, top - 120 * S, cx + 14 * S, top - 20 * S), 14 
 
 out = Path(__file__).resolve().parent.parent / "resources" / "icon.png"
 img.resize((1024, 1024), Image.LANCZOS).save(out)
+print(out)
+
+# The menu bar icon: the berry in black on transparent, 16 pt at 2x, its
+# seeds and the gap under the calyx cut out.
+T = 32
+K = 32  # supersampling
+glyph = Image.new("L", (T * K, T * K), 0)
+g = ImageDraw.Draw(glyph)
+g.polygon(berry_outline(16 * K, 8 * K, 25 * K, 23 * K), fill=255)
+for x, y in [(10.5, 15.5), (16, 17), (21.5, 15.5), (13, 21.5), (19, 21.5)]:
+    g.ellipse(((x - 1.1) * K, (y - 1.6) * K, (x + 1.1) * K, (y + 1.6) * K), fill=0)
+leaves = [(16, 4.5), (23.5, 5.5), (20.5, 8), (18.5, 11), (16, 9), (13.5, 11), (11.5, 8), (8.5, 5.5)]
+leaves = [(x * K, y * K) for x, y in leaves]
+g.line(leaves + leaves[:2], fill=0, width=4 * K, joint="curve")
+g.polygon(leaves, fill=255)
+g.rounded_rectangle((15 * K, 1 * K, 17 * K, 7 * K), K, fill=255)
+
+tray = Image.new("RGBA", (T, T), (0, 0, 0, 0))
+tray.putalpha(glyph.resize((T, T), Image.LANCZOS))
+out = out.with_name("tray.png")
+tray.save(out)
 print(out)

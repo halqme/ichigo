@@ -111,3 +111,16 @@ func TestThePanelTranslatesWhatIsTypedInIt(t *testing.T) {
 		t.Errorf("typing in the panel shown again leaves %q", p.tr.input)
 	}
 }
+
+func TestTheAppStaysInTheDockWithoutAMenuBarIcon(t *testing.T) {
+	s := testSession(t) // makes no icon
+	s.settingsTab = tabGeneral
+	tt := ui.NewTester(s.settingsView, 780, 1200)
+	click(t, tt, "メニューバーに常駐")
+	if s.settings.MenuBar || s.store.Get().MenuBar {
+		t.Error("the app left the Dock with no icon to open it from")
+	}
+	if !tt.HasText("メニューバーにアイコンを表示できません") {
+		t.Errorf("the settings show %q", tt.Texts())
+	}
+}

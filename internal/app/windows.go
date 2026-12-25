@@ -41,6 +41,7 @@ func (s *session) showMain() {
 func (s *session) showSettings(tab settingsTab) {
 	if s.settingsWin == nil {
 		s.serverURL = s.settings.ServerURL
+		s.openAtLogin, s.loginErr, s.menuBarErr = mygo.App.OpenAtLogin(), "", ""
 		s.settingsWin = mygo.NewWindow(mygo.WindowOptions{
 			Title:                tab.title(),
 			Width:                780,
