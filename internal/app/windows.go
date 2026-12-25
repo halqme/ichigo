@@ -33,7 +33,7 @@ func (s *session) showMain() {
 	s.win, s.page = win, page
 	win.OnClosed(func() { s.win, s.page = nil, nil })
 	s.checkServer()
-	win.Invalidate()
+	s.redraw()
 }
 
 // showSettings opens the settings window on a pane: a window of its own,

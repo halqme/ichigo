@@ -3,6 +3,7 @@ package app
 import (
 	"slices"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"ichigo/internal/config"
@@ -46,10 +47,10 @@ var outputChoice = choice{}.
 var panes = []struct {
 	tab   settingsTab
 	glyph *ui.SVG
-	tile  ui.Color
+	tile  style.Color
 }{
-	{tabGeneral, gearGlyph, ui.Hex("#8e8e93")},
-	{tabPresets, bookGlyph, ui.Hex("#ff9500")},
+	{tabGeneral, gearGlyph, style.Hex("#8e8e93")},
+	{tabPresets, bookGlyph, style.Hex("#ff9500")},
 }
 
 // switchTab shows a pane; the window's title, which the Window menu
@@ -57,41 +58,50 @@ var panes = []struct {
 func (s *session) switchTab(tab settingsTab) {
 	s.settingsTab = tab
 	s.settingsWin.SetTitle(tab.title())
-	s.settingsWin.Invalidate()
+	s.redraw()
 }
 
 // settingsView is the settings window's, as System Settings: a sidebar of
 // panes under the traffic lights, and the pane chosen in groups of rows.
-func (s *session) settingsView(c *ui.Context) {
-	t := c.Theme()
-	if c.Vibrancy() {
-		c.Root().Background(ui.Transparent)
-	}
-	bar := c.TitleBar()
-	ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
-		sidebar := ui.Column(c).Width(220).Padding(max(bar.Bottom, 28)+14, 10, 10, 10).Gap(2).AlignItems(ui.Stretch).DragWindow()
-		if !c.Vibrancy() {
-			sidebar.Background(t.Surface)
+func (s *session) settingsView() {
+	c := ui.Current()
+	bar, vibrancy := c.TitleBar(), c.Vibrancy()
+	behindSidebar := func(material, plain style.Color) func() style.Color {
+		return func() style.Color {
+			if vibrancy.Get() {
+				return material
+			}
+			return plain
 		}
-		sidebar.Children(func() {
-			s.serverItem(c, t)
-			ui.Box(c).Height(10)
+	}
+	c.Root().Style(style.Background(behindSidebar(style.Transparent, style.Palette.Background)))
+	ui.Row().Style(fill, style.Align(style.Stretch)).Children(func() {
+		ui.Column().Style(style.Width(220), style.Gap(2), style.Align(style.Stretch),
+			style.Background(behindSidebar(style.Transparent, style.Palette.Surface)),
+			style.Dynamic(func() style.Attr { return style.Padding(max(bar.Get().Bottom, 28)+14, 10, 10, 10) }),
+		).DragWindow().Children(func() {
+			s.serverItem()
+			ui.Box().Style(style.Height(10))
 			for _, p := range panes {
-				s.sidebarItem(c, t, p.tab, p.glyph, p.tile)
+				s.sidebarItem(p.tab, p.glyph, p.tile)
 			}
 		})
-		ui.Column(c).Grow(1).MinWidth(0).AlignItems(ui.Stretch).Background(t.Background).Children(func() {
-			ui.Row(c).Height(max(bar.Height, 52)).Padding(0, 24).AlignItems(ui.Center).DragWindow().Children(func() {
-				ui.Text(c, s.settingsTab.title()).FontSize(17).Bold()
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Stretch), style.Background(style.Palette.Background)).Children(func() {
+			ui.Row().Style(style.Padding(0, 24), style.Align(style.Center),
+				style.Dynamic(func() style.Attr { return style.Height(max(bar.Get().Height, 52)) }),
+			).DragWindow().Children(func() {
+				ui.Text(follow(s, func() string { return s.settingsTab.title() })).Style(style.FontSize(17), style.FontWeight(style.Bold))
 			})
-			ui.Scroll(c).Grow(1).Children(func() {
-				ui.Column(c).Padding(4, 24, 24, 24).Gap(8).AlignItems(ui.Stretch).Children(func() {
-					switch s.settingsTab {
-					case tabPresets:
-						s.presetsPane(c, t)
-					default:
-						s.generalPane(c, t)
-					}
+			ui.DynamicOn(follow(s, func() settingsTab { return s.settingsTab }), func(tab settingsTab) {
+				ui.ScrollView().Style(style.Grow(1)).Children(func() {
+					ui.Column().Style(style.Padding(4, 24, 24, 24), style.Gap(8), style.Align(style.Stretch)).Children(func() {
+						switch tab {
+						case tabPresets:
+							s.presetsPane()
+						default:
+							s.generalPane()
+						}
+					})
 				})
 			})
 		})
@@ -100,199 +110,236 @@ func (s *session) settingsView(c *ui.Context) {
 
 // tile is an icon as System Settings shows a pane's: a white glyph on a
 // colored rounded square.
-func tile(c *ui.Context, glyph *ui.SVG, color ui.Color, size float32) {
-	ui.Box(c).Width(size).Height(size).Radius(size * 0.23).Background(color).Center().Children(func() {
-		ui.Icon(c, glyph).Width(size * 0.62).Height(size * 0.62).TextColor(ui.Hex("#ffffff"))
+func tile[V style.ColorValue](glyph *ui.SVG, color V, size float32) {
+	ui.Box().Style(style.Width(size), style.Height(size), style.Radius(size*0.23), style.Background(color), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+		ui.Icon(glyph).Style(style.Width(size*0.62), style.Height(size*0.62), style.TextColor(style.Hex("#ffffff")))
 	})
 }
 
 // serverItem tops the sidebar with the server's state, as an account
 // does in System Settings; it shows the general pane, where the server is.
-func (s *session) serverItem(c *ui.Context, t *ui.Theme) {
-	item := ui.Row(c).Padding(6, 8).Gap(10).Radius(8).AlignItems(ui.Center).Label("サーバー")
-	if item.Hovered() {
-		item.Background(t.SurfaceHover)
-	}
-	if item.Clicked() {
-		s.switchTab(tabGeneral)
-	}
-	item.Children(func() {
-		color := s.statusColor(t)
-		tile(c, serverGlyph, color, 36)
-		ui.Column(c).Gap(1).MinWidth(0).Children(func() {
-			ui.Text(c, "モデル").FontSize(14)
-			ui.Text(c, s.status.text).FontSize(12).TextColor(t.TextMuted).MaxLines(1)
+func (s *session) serverItem() {
+	ui.Row().Style(style.Padding(6, 8), style.Gap(10), style.Radius(8), style.Align(style.Center),
+		style.Hover(style.Background(style.Palette.SurfaceHover))).
+		Label("サーバー").OnClick(func() { s.switchTab(tabGeneral) }).
+		Children(func() {
+			tile(serverGlyph, follow(s, s.statusColor), 36)
+			ui.Column().Style(style.Gap(1), style.MinWidth(0)).Children(func() {
+				ui.Text("モデル").Style(style.FontSize(14))
+				ui.Text(follow(s, func() string { return s.status.text })).Style(style.FontSize(12), muted, style.MaxLines(1))
+			})
+		})
+}
+
+func (s *session) sidebarItem(tab settingsTab, glyph *ui.SVG, color style.Color) {
+	ui.Row().Style(style.Padding(5, 8), style.Gap(10), style.Radius(8), style.Align(style.Center),
+		style.Dynamic(follow(s, func() style.Attr {
+			if s.settingsTab == tab {
+				return style.Background(style.Palette.SurfacePressed)
+			}
+			return style.Hover(style.Background(style.Palette.SurfaceHover))
+		}))).
+		Label(tab.title()).OnClick(func() { s.switchTab(tab) }).
+		Children(func() {
+			tile(glyph, color, 22)
+			ui.Text(tab.title()).Style(style.FontSize(14))
+		})
+}
+
+// groupTitle heads a group, above it.
+func groupTitle(title string) {
+	ui.Text(title).Style(style.FontWeight(style.Bold), style.Padding(16, 4, 2, 4))
+}
+
+// group is a rounded box of rows parted by lines, as System Settings'.
+func group(rows ...func()) {
+	groupBox(func() {
+		for i, row := range rows {
+			if i > 0 {
+				ui.Divider()
+			}
+			groupRow(row)
+		}
+	})
+}
+
+func groupBox(rows func()) {
+	ui.Column().Style(style.Padding(0, 14), style.Radius(10), style.Background(style.Palette.Surface), style.Align(style.Stretch)).Children(rows)
+}
+
+func groupRow(row func()) {
+	ui.Row().Style(style.Padding(10, 0), style.Gap(12), style.Align(style.Center), style.MinHeight(44)).Children(row)
+}
+
+// label is the start of a row: its title.
+func label(title string) {
+	ui.Text(title).Style(style.Grow(1), style.MinWidth(0))
+}
+
+// labelErr is the start of a row whose setting may have failed to apply:
+// its title, and what went wrong under it.
+func (s *session) labelErr(title string, err func() string) {
+	ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+		ui.Text(title)
+		ui.Show(follow(s, func() bool { return err() != "" }), func() {
+			ui.Text(follow(s, err)).Style(style.FontSize(12), style.TextColor(style.Palette.Danger))
 		})
 	})
 }
 
-func (s *session) sidebarItem(c *ui.Context, t *ui.Theme, tab settingsTab, glyph *ui.SVG, color ui.Color) {
-	item := ui.Row(c.Key(string(tab))).Padding(5, 8).Gap(10).Radius(8).AlignItems(ui.Center).Label(tab.title())
-	switch {
-	case s.settingsTab == tab:
-		item.Background(t.SurfacePressed)
-	case item.Hovered():
-		item.Background(t.SurfaceHover)
-	}
-	if item.Clicked() {
-		s.switchTab(tab)
-	}
-	item.Children(func() {
-		tile(c, glyph, color, 22)
-		ui.Text(c, tab.title()).FontSize(14)
-	})
-}
-
-// groupTitle heads a group, above it.
-func groupTitle(c *ui.Context, title string) {
-	ui.Text(c, title).Bold().Padding(16, 4, 2, 4)
-}
-
-// group is a rounded box of rows parted by lines, as System Settings'.
-func group(c *ui.Context, t *ui.Theme, rows ...func()) {
-	ui.Column(c).Padding(0, 14).Radius(10).Background(t.Surface).AlignItems(ui.Stretch).Children(func() {
-		for i, row := range rows {
-			if i > 0 {
-				ui.Divider(c)
-			}
-			ui.Row(c.Key(i)).Padding(10, 0).Gap(12).AlignItems(ui.Center).MinHeight(44).Children(row)
-		}
-	})
-}
-
-// label is the start of a row: its title, and a note under it.
-func label(c *ui.Context, t *ui.Theme, title, note string) {
-	ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-		ui.Text(c, title)
-		if note != "" {
-			ui.Text(c, note).FontSize(12).TextColor(t.TextMuted).Wrap()
-		}
-	})
+// toggle ends a row with a switch of the state get reads.
+func (s *session) toggle(title string, get func() bool, set func(bool)) {
+	on, changed := edit(s, get, set)
+	ui.Switch(on, "").Label(title).OnChange(changed)
 }
 
 // generalPane holds the server and how to translate. Changes apply as
 // they are made; the server URL once submitted, so a half-typed one is
 // not tried.
-func (s *session) generalPane(c *ui.Context, t *ui.Theme) {
-	groupTitle(c, "サーバー")
-	group(c, t, func() {
-		ui.Text(c, "URL").Width(60)
-		if ui.TextInput(c, &s.serverURL).Placeholder("http://127.0.0.1:8080").Label("サーバー URL").Grow(1).Submitted() {
-			s.useServer(s.withServerURL())
-		}
-		if ui.Button(c, "接続").Disabled(s.status.checking).Clicked() {
-			s.useServer(s.withServerURL())
-		}
+func (s *session) generalPane() {
+	connect := s.act(func() { s.useServer(s.withServerURL()) })
+	groupTitle("サーバー")
+	group(func() {
+		ui.Text("URL").Style(style.Width(60))
+		url, typed := edit(s, func() string { return s.serverURL }, func(url string) { s.serverURL = url })
+		ui.TextInput(url).Placeholder("http://127.0.0.1:8080").OnSubmit(connect).
+			OnChange(typed).Label("サーバー URL").Style(style.Grow(1))
+		ui.Button("接続").Disabled(follow(s, func() bool { return s.status.checking })).OnClick(connect)
 	}, func() {
-		detail := s.status.detail
-		if s.status.checking {
-			detail = "確認中…"
-		}
-		ui.Box(c).Width(8).Height(8).Radius(4).Background(s.statusColor(t))
-		ui.Text(c, detail).TextColor(t.TextMuted).Wrap().Shrink(1)
+		dot(follow(s, s.statusColor))
+		ui.Text(follow(s, func() string {
+			if s.status.checking {
+				return "確認中…"
+			}
+			return s.status.detail
+		})).Style(muted, style.Shrink(1))
 	}, func() {
-		label(c, t, "モデル", "")
-		next := s.settings
-		models := choice{}.with("", autoModel)
-		for _, id := range s.status.models {
-			models = models.with(id, id)
-		}
-		if next.Model != "" && !slices.Contains(s.status.models, next.Model) {
-			models = models.with(next.Model, next.Model)
-		}
-		if models.show(c, &next.Model, "モデル", false) {
+		label("モデル")
+		s.popUp("モデル", s.models, func() string { return s.settings.Model }, func(model string) {
+			next := s.settings
+			next.Model = model
 			s.useServer(next)
-		}
+		})
 	})
 
-	groupTitle(c, "翻訳")
-	group(c, t, func() {
-		label(c, t, "自動翻訳", "")
-		next := s.settings
-		if ui.Switch(c, &next.AutoTranslate).Label("自動翻訳").Changed() {
+	groupTitle("翻訳")
+	group(func() {
+		label("自動翻訳")
+		s.toggle("自動翻訳", func() bool { return s.settings.AutoTranslate }, func(on bool) {
+			next := s.settings
+			next.AutoTranslate = on
 			s.save(next)
-		}
+		})
 	}, func() {
-		label(c, t, "履歴を残す", "")
-		next := s.settings
-		if ui.Switch(c, &next.History).Label("履歴を残す").Changed() {
+		label("履歴を残す")
+		s.toggle("履歴を残す", func() bool { return s.settings.History }, func(on bool) {
+			next := s.settings
+			next.History = on
 			s.save(next)
-		}
+		})
 	}, func() {
-		label(c, t, "選択中のテキストを翻訳する場所", "")
-		next := s.settings
-		out := string(next.SelectionOutput)
-		if outputChoice.show(c, &out, "選択中のテキストを翻訳する場所", false) {
+		label("選択中のテキストを翻訳する場所")
+		s.popUp("選択中のテキストを翻訳する場所", always(outputChoice), func() string { return string(s.settings.SelectionOutput) }, func(out string) {
+			next := s.settings
 			next.SelectionOutput = config.Output(out)
 			s.save(next)
-		}
+		})
 	})
 
-	groupTitle(c, "ショートカット")
+	groupTitle("ショートカット")
 	var rows []func()
 	for _, a := range shortcutActions() {
-		rows = append(rows, func() { s.shortcutRow(c, t, a) })
+		rows = append(rows, func() { s.shortcutRow(a) })
 	}
-	group(c, t, rows...)
+	group(rows...)
 }
 
-func (s *session) shortcutRow(c *ui.Context, t *ui.Theme, a shortcutAction) {
-	ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-		ui.Text(c, a.title)
-		if note := s.shortcutErrs[a.id]; note != "" {
-			ui.Text(c, note).FontSize(12).TextColor(t.Danger).Wrap()
-		}
-	})
+// models are the models of the server, and the one set when the server
+// does not have it.
+func (s *session) models() choice {
+	ch := choice{}.with("", autoModel)
+	for _, id := range s.status.models {
+		ch = ch.with(id, id)
+	}
+	if m := s.settings.Model; m != "" && !slices.Contains(s.status.models, m) {
+		ch = ch.with(m, m)
+	}
+	return ch
+}
 
-	acc := s.settings.Shortcuts[a.id]
-	field := ui.Box(c.Key(a.id)).Focusable().Role(ui.RoleButton).Label(a.title+"のショートカット").
-		MinWidth(110).Padding(4, 10).Radius(6).Background(t.Background).Border(1, t.Border).Center()
-	field.HandleInput(func(ev ui.InputEvent) bool {
-		if s.recording != a.id || ev.Kind != ui.InputKeyDown || ev.Key == ui.KeyUnknown {
-			return false
-		}
-		s.recordKey(a, ev.Mods, ev.Key)
-		s.redraw()
-		return true
-	})
-	field.OnUnmount(func() {
-		if s.recording == a.id {
+func (s *session) shortcutRow(a shortcutAction) {
+	s.labelErr(a.title, func() string { return s.shortcutErrs[a.id] })
+
+	recording := func() bool { return s.recording == a.id }
+	// stop ends recording as the user turns to something else.
+	stop := func() {
+		if recording() {
 			s.stopRecording()
-		}
-	})
-	if field.Clicked() {
-		if s.recording == a.id {
-			s.stopRecording()
-		} else {
-			s.startRecording(a)
+			s.redraw()
 		}
 	}
-	if s.recording == a.id {
-		focused := field.Focused()
-		switch {
-		case !c.WindowActive() || s.recordingFocused && !focused:
-			s.stopRecording()
-		case !focused:
+	var field ui.Element
+	field = ui.Box().Focusable().Role(ui.RoleButton).Label(a.title+"のショートカット").
+		Style(style.MinWidth(110), style.Padding(4, 10), style.Radius(6), style.Background(style.Palette.Background),
+			style.Align(style.Center), style.Justify(style.Center),
+			style.Dynamic(follow(s, func() style.Attr {
+				if recording() {
+					return style.Of(style.BorderWidth(2), style.BorderColor(style.Palette.Accent))
+				}
+				return style.Of(style.BorderWidth(1), style.BorderColor(style.Palette.Border))
+			}))).
+		OnKey(func(ev ui.KeyEvent) bool {
+			if !recording() || ev.Key == ui.KeyUnknown {
+				return false
+			}
+			s.recordKey(a, ev.Mods, ev.Key)
+			s.redraw()
+			return true
+		}).
+		OnFocus(func(focused bool) {
+			if !focused {
+				stop()
+			}
+		}).
+		OnClick(func() {
+			if recording() {
+				stop()
+				return
+			}
 			field.Focus()
-		default:
-			s.recordingFocused = true
+			s.startRecording(a)
+			s.redraw()
+		}).
+		Children(func() {
+			ui.Text(follow(s, func() string {
+				switch acc := s.settings.Shortcuts[a.id]; {
+				case recording():
+					return "キーを入力"
+				case acc == "":
+					return "なし"
+				default:
+					return shortcutText(acc)
+				}
+			})).Style(style.TextColor(follow(s, func() style.Color {
+				if recording() || s.settings.Shortcuts[a.id] == "" {
+					return style.Palette.TextMuted
+				}
+				return style.Palette.Text
+			})))
+		})
+	ui.Watch(ui.Current().WindowActive().Get, func(active, _ bool) {
+		if !active {
+			stop()
 		}
-	}
-
-	text, color := shortcutText(acc), t.Text
-	switch {
-	case s.recording == a.id:
-		text, color = "キーを入力", t.TextMuted
-		field.Border(2, t.Accent)
-	case acc == "":
-		text, color = "なし", t.TextMuted
-	}
-	field.Children(func() {
-		ui.Text(c, text).TextColor(color)
 	})
-	ui.Button(c, "×").Label("ショートカットを削除").Disabled(acc == "" || s.recording == a.id).OnClick(func() {
-		s.setShortcut(a, "")
+	ui.OnCleanup(func() {
+		if recording() {
+			s.stopRecording()
+		}
 	})
+	ui.Button("×").Label("ショートカットを削除").
+		Disabled(follow(s, func() bool { return s.settings.Shortcuts[a.id] == "" || recording() })).
+		OnClick(s.act(func() { s.setShortcut(a, "") }))
 }
 
 // withServerURL is the settings with the server URL typed.
