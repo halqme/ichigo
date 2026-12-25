@@ -13,8 +13,9 @@ import (
 	"ichigo/internal/history"
 )
 
-// Run runs the app until it quits.
-func Run() error {
+// Run runs the app until it quits. trayIcon is the template image of its
+// menu bar icon.
+func Run(trayIcon []byte) error {
 	if !mygo.App.RequestSingleInstanceLock() {
 		return nil // the running instance takes over
 	}
@@ -31,24 +32,35 @@ func Run() error {
 		log.Printf("starting from an empty history: %v", err)
 	}
 	s := newSession(store, hist)
+	s.trayIcon = trayIcon
 	mygo.Bind(Editor{s})
 
+	// Before Run, so that no Dock icon shows for a menu bar app.
+	mygo.App.SetActivationPolicy(s.activationPolicy())
 	mygo.App.SetMenu(s.menu())
 	mygo.App.OnSecondInstance(func([]string, string) { s.showMain() })
-	mygo.App.OnOpenFile(s.openFile)
-	mygo.App.OnOpenURL(s.openURL)
+	mygo.App.OnOpenFile(func(path string) {
+		s.stayInMenuBar()
+		s.openFile(path)
+	})
+	mygo.App.OnOpenURL(func(url string) {
+		s.stayInMenuBar()
+		s.openURL(url)
+	})
 	mygo.App.OnWindowAllClosed(func() {
-		if runtime.GOOS != "darwin" {
+		if runtime.GOOS != "darwin" && !s.settings.MenuBar {
 			mygo.App.Quit()
 		}
 	})
+	mygo.App.OnDidBecomeActive(s.stayInMenuBar)
 	mygo.App.OnActivate(func(hasVisibleWindows bool) {
+		s.stayInMenuBar()
 		if !hasVisibleWindows {
 			s.showMain()
 		}
 	})
 	mygo.App.WhenReady(func() {
-		s.showMain()
+		s.start()
 		s.registerShortcuts()
 	})
 	return mygo.App.Run()

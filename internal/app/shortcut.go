@@ -94,7 +94,7 @@ func (s *session) startRecording(a shortcutAction) {
 	if s.recording == "" {
 		mygo.GlobalShortcut.UnregisterAll()
 	}
-	s.recording, s.recordingFocused = a.id, false
+	s.recording = a.id
 	delete(s.shortcutErrs, a.id)
 }
 

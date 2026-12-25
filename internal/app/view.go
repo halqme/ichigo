@@ -1,9 +1,11 @@
 package app
 
 import (
+	"fmt"
 	"slices"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"ichigo/internal/config"
@@ -44,29 +46,35 @@ func (ch choice) with(value, label string) choice {
 // chevrons is the up and down arrows of a pop-up button.
 var chevrons = mustSVG(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 9 5-5 5 5M7 15l5 5 5-5"/></svg>`)
 
-// show builds the pop-up button and reports whether the user chose a new
-// value, which it stores in *value.
-func (ch choice) show(c *ui.Context, value *string, label string, disabled bool) bool {
-	current := slices.Index(ch.values, *value)
-	shown := ""
-	if current >= 0 {
-		shown = ch.labels[current]
-	}
-	changed := false
-	ui.Button(c, "").Label(label).Disabled(disabled).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, shown).MaxLines(1)
-			ui.Icon(c, chevrons).Width(10).Height(10).TextColor(c.Theme().TextMuted)
+// popUp is a pop-up button of the choices options returns, showing the
+// value current returns; chosen runs as the user chooses another.
+func (s *session) popUp(label string, options func() choice, current func() string, chosen func(string)) ui.Element {
+	shown := follow(s, func() string {
+		ch := options()
+		if i := slices.Index(ch.values, current()); i >= 0 {
+			return ch.labels[i]
+		}
+		return ""
+	})
+	return ui.Button("").Label(label).Children(func() {
+		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Text(shown).Style(style.MaxLines(1))
+			ui.Icon(chevrons).Style(style.Width(10), style.Height(10), style.TextColor(style.Palette.TextMuted))
 		})
 	}).Menu(func(m *ui.Menu) {
+		ch, now := options(), current()
 		for i, l := range ch.labels {
-			if m.Item(l).Checked(i == current).Chosen() && i != current {
-				*value, changed = ch.values[i], true
-			}
+			m.Item(l).Checked(ch.values[i] == now).OnClick(s.act(func() {
+				if ch.values[i] != now {
+					chosen(ch.values[i])
+				}
+			}))
 		}
 	})
-	return changed
 }
+
+// always is the options of a pop-up button whose choices stay the same.
+func always(ch choice) func() choice { return func() choice { return ch } }
 
 func languageChoice(first, firstLabel string, easy bool) choice {
 	ch := choice{}.with(first, firstLabel)
@@ -85,143 +93,178 @@ var (
 	autoModel    = "自動"
 )
 
-func (s *session) view(c *ui.Context) {
-	if s.page == nil {
-		return // the window draws before its web view is made
-	}
-	t := c.Theme()
-	ui.Column(c).Fill().AlignItems(ui.Stretch).Children(func() {
-		s.toolbar(c, t)
-		s.serverBanner(c, t)
-		ui.WebView(c, s.page).Grow(1).Margin(0, 12)
-		s.footer(c, t)
+func (s *session) view() {
+	ui.Column().Style(fill, style.Align(style.Stretch)).Children(func() {
+		s.toolbar()
+		s.serverBanner()
+		// The view runs before showMain has made the page.
+		ui.Show(follow(s, func() bool { return s.page != nil }), func() {
+			ui.WebView(s.page).Style(style.Grow(1), style.Margin(0, 12))
+		})
+		s.footer()
 	})
 }
+
+var (
+	fill  = style.Of(style.Width(style.Fill), style.Height(style.Fill))
+	muted = style.TextColor(style.Palette.TextMuted)
+)
 
 // toolbarHeight is the height of the toolbar, which is the title bar: the
 // traffic lights sit at its start, centered (see showMain).
 const toolbarHeight = 52
 
-func (s *session) toolbar(c *ui.Context, t *ui.Theme) {
-	bar := c.TitleBar()
-	ui.Row(c).Height(max(bar.Height, toolbarHeight)).Padding(0, bar.Right+12, 0, bar.Left+12).
-		Gap(6).AlignItems(ui.Center).DragWindow().Children(func() {
-		next := s.settings
-		if sourceChoice.show(c, &next.SourceLang, "翻訳元の言語", next.TargetLang == "auto") {
+// inTitleBar styles a row in the place of the title bar, which leaves
+// room for the window's controls.
+func inTitleBar() style.Attr {
+	bar := ui.Current().TitleBar()
+	return style.Dynamic(func() style.Attr {
+		b := bar.Get()
+		return style.Of(style.Height(max(b.Height, toolbarHeight)), style.Padding(0, b.Right+12, 0, b.Left+12))
+	})
+}
+
+func (s *session) toolbar() {
+	ui.Row().Style(inTitleBar(), style.Gap(6), style.Align(style.Center)).DragWindow().Children(func() {
+		s.popUp("翻訳元の言語", always(sourceChoice), func() string { return s.settings.SourceLang }, func(lang string) {
+			next := s.settings
+			next.SourceLang = lang
 			s.changeSettings(next)
-		}
-		if ui.Button(c, "⇄").Label("入れ替え").Tooltip("入れ替え").Disabled(s.main.running != nil).Clicked() {
-			s.swap()
-		}
-		if targetChoice.show(c, &next.TargetLang, "翻訳先の言語", false) {
+		}).Disabled(follow(s, func() bool { return s.settings.TargetLang == "auto" }))
+		ui.Button("⇄").Label("入れ替え").Tooltip("入れ替え").
+			Disabled(follow(s, func() bool { return s.main.running != nil })).OnClick(s.act(s.swap))
+		s.popUp("翻訳先の言語", always(targetChoice), func() string { return s.settings.TargetLang }, func(lang string) {
+			next := s.settings
+			next.TargetLang = lang
 			s.changeSettings(next)
-		}
-		if next.TargetLang == "ja" {
-			form := string(next.Form)
-			if formChoice.show(c, &form, "文体", false) {
+		})
+		ui.Show(follow(s, func() bool { return s.settings.TargetLang == "ja" }), func() {
+			s.popUp("文体", always(formChoice), func() string { return string(s.settings.Form) }, func(form string) {
+				next := s.settings
 				next.Form = config.Form(form)
 				s.changeSettings(next)
-			}
-		}
-		ui.Spacer(c)
+			})
+		})
+		ui.Spacer()
 		// A pop-up button chooses the preset; its window edits them.
-		presets := choice{}
-		for _, p := range s.settings.Presets {
-			presets = presets.with(p.Name, p.Name)
-		}
-		active := s.settings.Preset
-		if presets.show(c, &active, "プリセット", false) {
-			s.choosePreset(active)
-		}
-		if ui.Button(c, "用語集…").Tooltip("⇧⌘G").Clicked() {
-			s.showSettings(tabPresets)
-		}
-		s.statusButton(c, t)
+		s.presetPopUp()
+		ui.Button("用語集…").Tooltip("⇧⌘G").OnClick(func() { s.showSettings(tabPresets) })
+		s.statusButton()
 	})
+}
+
+func (s *session) presetPopUp() {
+	s.popUp("プリセット", func() choice {
+		ch := choice{}
+		for _, p := range s.settings.Presets {
+			ch = ch.with(p.Name, p.Name)
+		}
+		return ch
+	}, func() string { return s.settings.Preset }, s.choosePreset)
 }
 
 // serverBanner says what to do while the server does not answer, as on
 // the first launch before one is set up.
-func (s *session) serverBanner(c *ui.Context, t *ui.Theme) {
-	if s.status.ok || s.status.checking || s.status.text == "" {
-		return
-	}
-	ui.Row(c).Margin(0, 12, 10, 12).Padding(8, 8, 8, 14).Gap(8).Radius(10).AlignItems(ui.Center).Background(t.Surface).Children(func() {
-		ui.Box(c).Width(8).Height(8).Radius(4).Background(t.Danger)
-		ui.Text(c, s.status.detail).Grow(1).Shrink(1).MaxLines(1)
-		if ui.Button(c, "再接続").Clicked() {
-			s.checkServer()
-		}
-		if ui.Button(c, "設定…").Clicked() {
-			s.showSettings(tabGeneral)
-		}
+func (s *session) serverBanner() {
+	ui.Show(follow(s, func() bool { return !s.status.ok && !s.status.checking && s.status.text != "" }), func() {
+		ui.Row().Style(style.Margin(0, 12, 10, 12), style.Padding(8, 8, 8, 14), style.Gap(8), style.Radius(10),
+			style.Align(style.Center), style.Background(style.Palette.Surface)).Children(func() {
+			dot(style.Palette.Danger)
+			ui.Text(follow(s, func() string { return s.status.detail })).Style(style.Grow(1), style.Shrink(1), style.MaxLines(1))
+			ui.Button("再接続").OnClick(s.act(s.checkServer))
+			ui.Button("設定…").OnClick(func() { s.showSettings(tabGeneral) })
+		})
 	})
+}
+
+// dot is a small round light.
+func dot[V style.ColorValue](color V) {
+	ui.Box().Style(style.Width(8), style.Height(8), style.Radius(4), style.Background(color))
 }
 
 // statusButton tells whether the server answers; it opens the settings.
-func (s *session) statusButton(c *ui.Context, t *ui.Theme) {
-	status := ui.Row(c).Gap(6).Padding(4, 8).Radius(6).AlignItems(ui.Center).
-		Label("サーバー").Tooltip(s.status.detail)
-	if status.Hovered() {
-		status.Background(t.SurfaceHover)
+func (s *session) statusButton() {
+	ui.Row().Style(style.Gap(6), style.Padding(4, 8), style.Radius(6), style.Align(style.Center),
+		style.Hover(style.Background(style.Palette.SurfaceHover))).
+		Label("サーバー").Tooltip(follow(s, func() string { return s.status.detail })).
+		OnClick(func() { s.showSettings(tabGeneral) }).
+		Children(func() {
+			dot(follow(s, s.statusColor))
+			ui.Text(follow(s, func() string { return s.status.text })).Style(muted, style.MaxWidth(220), style.MaxLines(1))
+		})
+}
+
+func (s *session) statusColor() style.Color {
+	switch {
+	case s.status.checking:
+		return style.Palette.TextMuted
+	case s.status.ok:
+		return style.Palette.Success
 	}
-	if status.Clicked() {
-		s.showSettings(tabGeneral)
-	}
-	status.Children(func() {
-		ui.Box(c).Width(8).Height(8).Radius(4).Background(s.statusColor(t))
-		ui.Text(c, s.status.text).TextColor(t.TextMuted).MaxWidth(220).MaxLines(1)
+	return style.Palette.Danger
+}
+
+func (s *session) footer() {
+	c := ui.Current()
+	m := s.main
+	ui.Row().Style(style.Padding(8, 12), style.Gap(8), style.Align(style.Center)).Children(func() {
+		ui.Text(follow(s, func() string { return fmt.Sprintf("%d 文字", len([]rune(m.input))) })).Style(muted)
+		ui.Button("クリア").Disabled(follow(s, func() bool { return m.input == "" })).OnClick(s.act(s.clear))
+		ui.PrimaryButton("翻訳").Tooltip("⌘↩").OnClick(s.act(m.translate))
+		ui.Spacer()
+		s.progress(m, 2)
+		preview, changed := edit(s, func() int {
+			if s.settings.Preview {
+				return 1
+			}
+			return 0
+		}, func(view int) { s.setPreview(view == 1) })
+		ui.Segmented(preview, "テキスト", "プレビュー").Label("表示").OnChange(changed)
+		ui.Show(follow(s, func() bool { return m.running != nil }), func() {
+			ui.Button("停止").Tooltip("⌘.").OnClick(s.act(m.stop))
+		})
+		copyButton(s, c, ui.Button("コピー"), m)
 	})
 }
 
-func (s *session) statusColor(t *ui.Theme) ui.Color {
-	switch {
-	case s.status.checking:
-		return t.TextMuted
-	case s.status.ok:
-		return t.Success
-	}
-	return t.Danger
+// progress tells how the translation of tr goes: what failed, in errLines
+// lines at most, that it runs, or how it was made.
+func (s *session) progress(tr *translator, errLines int) {
+	const (
+		failed = iota
+		running
+		done
+	)
+	meta := follow(s, func() string { return tr.meta })
+	ui.DynamicOn(follow(s, func() int {
+		switch {
+		case tr.err != "":
+			return failed
+		case tr.running != nil:
+			return running
+		}
+		return done
+	}), func(state int) {
+		switch state {
+		case failed:
+			err := follow(s, func() string { return tr.err })
+			ui.Text(err).Style(style.TextColor(style.Palette.Danger), style.MaxLines(errLines), style.Shrink(1)).Tooltip(err)
+		case running:
+			ui.Spinner()
+			ui.Text(meta).Style(muted)
+		default:
+			ui.Text(meta).Style(muted, style.MaxLines(1), style.Shrink(1))
+			ui.Show(follow(s, func() bool { return tr.cached }), func() {
+				ui.Button("訳し直す").Tooltip("⇧⌘↩").OnClick(s.act(tr.retranslate))
+			})
+		}
+	})
 }
 
-func (s *session) footer(c *ui.Context, t *ui.Theme) {
-	m := s.main
-	ui.Row(c).Padding(8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Textf(c, "%d 文字", len([]rune(m.input))).TextColor(t.TextMuted)
-		if ui.Button(c, "クリア").Disabled(m.input == "").Clicked() {
-			s.clear()
-		}
-		if ui.PrimaryButton(c, "翻訳").Tooltip("⌘↩").Clicked() {
-			m.translate()
-		}
-		ui.Spacer(c)
-		switch {
-		case m.err != "":
-			ui.Text(c, m.err).TextColor(t.Danger).MaxLines(2).Shrink(1).Tooltip(m.err)
-		case m.running != nil:
-			ui.Spinner(c)
-			ui.Text(c, m.meta).TextColor(t.TextMuted)
-		default:
-			ui.Text(c, m.meta).TextColor(t.TextMuted)
-			if m.cached && ui.Button(c, "訳し直す").Tooltip("⇧⌘↩").Clicked() {
-				m.retranslate()
-			}
-		}
-		view := 0
-		if s.settings.Preview {
-			view = 1
-		}
-		if ui.Segmented(c, &view, "テキスト", "プレビュー").Label("表示").Changed() {
-			s.setPreview(view == 1)
-		}
-		if m.running != nil {
-			if ui.Button(c, "停止").Tooltip("⌘.").Clicked() {
-				m.stop()
-			}
-		}
-		if ui.Button(c, "コピー").Disabled(m.running != nil || m.output == "").Clicked() {
-			mygo.Clipboard.WriteText(m.output)
-			c.Toast("コピーしました")
-		}
+// copyButton makes button copy the translation of tr once it is done.
+func copyButton(s *session, c *ui.Context, button ui.Element, tr *translator) {
+	button.Disabled(follow(s, func() bool { return tr.running != nil || tr.output == "" })).OnClick(func() {
+		mygo.Clipboard.WriteText(tr.output)
+		c.Toast("コピーしました")
 	})
 }

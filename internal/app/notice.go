@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -17,7 +18,7 @@ const (
 // mouse, so the app the user is in stays as it was.
 type noticePanel struct {
 	win  *mygo.Window // nil until it first shows
-	text string
+	text ui.Signal[string]
 	// seq numbers the notices, so that the timer of one does not hide the
 	// next.
 	seq int
@@ -40,13 +41,12 @@ func (n *noticePanel) show(text string) {
 			Content:           ui.View(n.view),
 		})
 	}
-	n.text = text
+	n.text.Set(text)
 	n.seq++
 	seq := n.seq
 	cursor := mygo.Screen.CursorScreenPoint()
 	at := panelOrigin(cursor, noticeWidth, noticeHeight, mygo.Screen.DisplayNearestPoint(cursor).WorkArea)
 	n.win.SetPosition(at.X, at.Y)
-	n.win.Invalidate()
 	n.win.ShowInactive()
 	time.AfterFunc(noticeDuration, func() {
 		mygo.RunOnMain(func() {
@@ -57,13 +57,9 @@ func (n *noticePanel) show(text string) {
 	})
 }
 
-func (n *noticePanel) view(c *ui.Context) {
-	if c.Vibrancy() {
-		c.Root().Background(ui.Transparent) // the material shows through
-	} else {
-		c.Root().Background(c.Theme().Background)
-	}
-	ui.Row(c).Fill().Padding(0, 16).Center().Children(func() {
-		ui.Text(c, n.text).MaxLines(1)
+func (n *noticePanel) view() {
+	panelBackground()
+	ui.Row().Style(fill, style.Padding(0, 16), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+		ui.Text(&n.text).Style(style.MaxLines(1))
 	})
 }

@@ -24,6 +24,8 @@ import (
 // window and its translation. The native view and the page show it; only
 // the main thread touches it.
 type session struct {
+	// revision changes as the state does, for the views to follow.
+	revision ui.Signal[int]
 	// win is the main window, page its web view of the text and its
 	// translation; the settings, presets included, have a window of their
 	// own, showing the pane of settingsTab.
@@ -32,7 +34,11 @@ type session struct {
 	settingsWin *mygo.Window
 	settingsTab settingsTab
 	historyWin  historyWindow
-	store       *config.Store
+	// tray is the menu bar icon, hidden while the app is in the Dock; nil
+	// if it could not be made.
+	tray     *mygo.Tray
+	trayIcon []byte
+	store    *config.Store
 
 	settings config.Settings
 	// glossary and context are the active preset's, being edited: the
@@ -59,15 +65,17 @@ type session struct {
 
 	// presetName is the name of the active preset being typed, which
 	// applies as the field loses the focus or Enter is pressed.
-	presetName  string
-	nameField   ui.Handle
-	nameFocused bool
+	presetName string
+	// menuBarErr and loginErr are why changing where the app shows and
+	// opening it at login failed; openAtLogin is as the settings opened.
+	menuBarErr  string
+	loginErr    string
+	openAtLogin bool
 	// serverURL is the server URL being typed in the settings.
 	serverURL string
 
-	recording        string
-	recordingFocused bool
-	shortcutErrs     map[string]string
+	recording    string
+	shortcutErrs map[string]string
 }
 
 type serverStatus struct {
@@ -93,22 +101,13 @@ func newSession(store *config.Store, hist *history.Store) *session {
 	return s
 }
 
-// windows returns the app's open windows.
-func (s *session) windows() []*mygo.Window {
-	var ws []*mygo.Window
-	for _, w := range []*mygo.Window{s.win, s.settingsWin, s.historyWin.win, s.quick.win} {
-		if w != nil {
-			ws = append(ws, w)
-		}
-	}
-	return ws
-}
-
-// redraw draws every window again, as each shows part of the state.
+// redraw shows the state as it is now in every window: what the views
+// bind with follow.
 func (s *session) redraw() {
-	for _, w := range s.windows() {
-		w.Invalidate()
+	if s.historyWin.stale {
+		s.findHistory()
 	}
+	s.revision.Update(func(n int) int { return n + 1 })
 }
 
 // update changes the state from another goroutine, on the main thread.
@@ -144,8 +143,8 @@ func (s *session) sendOutput() {
 func (s *session) mainChanged() {
 	if s.win != nil {
 		s.sendOutput()
-		s.win.Invalidate()
 	}
+	s.redraw()
 }
 
 // typed takes the text the user typed in the page, unless a later text

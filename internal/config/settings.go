@@ -65,6 +65,8 @@ type Settings struct {
 	// SelectionOutput is where the translation of the text selected in
 	// another app shows.
 	SelectionOutput Output `json:"selectionOutput"`
+	// MenuBar keeps the app in the menu bar, without a Dock icon.
+	MenuBar bool `json:"menuBar"`
 }
 
 func Default() Settings {

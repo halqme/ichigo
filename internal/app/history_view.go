@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"ichigo/internal/history"
@@ -18,10 +19,12 @@ type historyWindow struct {
 	win   *mygo.Window
 	query string
 	shown []shownEntry
+	// found changes as shown does.
+	found ui.Signal[int]
 	total int
 	stale bool
-	list  ui.ListState
-	row   int
+	// chosen is the key of the entry chosen in the list, the zero key for none.
+	chosen ui.Signal[translation.Key]
 }
 
 func (s *session) showHistory() {
@@ -31,7 +34,9 @@ func (s *session) showHistory() {
 		h.win.Focus()
 		return
 	}
-	h.query, h.list, h.row, h.stale = "", ui.ListState{}, -1, true
+	h.query = ""
+	h.chosen.Set(translation.Key{})
+	s.findHistory()
 	h.win = mygo.NewWindow(mygo.WindowOptions{
 		Title:                "履歴",
 		Width:                560,
@@ -49,7 +54,7 @@ func (s *session) showHistory() {
 
 func (s *session) findHistory() {
 	h := &s.historyWin
-	h.shown, h.stale = h.shown[:0], false
+	h.shown, h.stale = nil, false
 	q := strings.ToLower(strings.TrimSpace(h.query))
 	entries := s.history.Entries()
 	h.total = len(entries)
@@ -58,89 +63,79 @@ func (s *session) findHistory() {
 			h.shown = append(h.shown, shownEntry{e.Request.Key(), e})
 		}
 	}
+	h.found.Update(func(n int) int { return n + 1 })
 }
 
-func (s *session) historyView(c *ui.Context) {
-	t := c.Theme()
+func (s *session) historyView() {
 	h := &s.historyWin
-	if h.stale {
-		s.findHistory()
-	}
-	bar := c.TitleBar()
-	ui.Column(c).Fill().AlignItems(ui.Stretch).Children(func() {
-		ui.Row(c).Height(max(bar.Height, toolbarHeight)).Padding(0, bar.Right+12, 0, bar.Left+12).
-			Gap(8).AlignItems(ui.Center).DragWindow().Children(func() {
-			ui.Text(c, "履歴").FontSize(15).Bold()
-			ui.Spacer(c)
-			if ui.SearchField(c, &h.query).Label("履歴を検索").Width(220).Changed() {
-				h.row, h.stale = -1, true
-			}
+	ui.Column().Style(fill, style.Align(style.Stretch)).Children(func() {
+		ui.Row().Style(inTitleBar(), style.Gap(8), style.Align(style.Center)).DragWindow().Children(func() {
+			ui.Text("履歴").Style(style.FontSize(15), style.FontWeight(style.Bold))
+			ui.Spacer()
+			query, typed := edit(s, func() string { return h.query }, func(query string) {
+				h.query, h.stale = query, true
+				h.chosen.Set(translation.Key{})
+			})
+			ui.SearchField(query).OnChange(typed).Label("履歴を検索").Style(style.Width(220))
 		})
-		ui.Divider(c)
-		s.historyList(c, t)
-		ui.Divider(c)
-		ui.Row(c).Padding(8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Textf(c, "%d 件", len(h.shown)).TextColor(t.TextMuted)
-			ui.Spacer(c)
-			if ui.Button(c, "すべて消去…").Disabled(h.total == 0).Clicked() {
-				s.confirmClearHistory()
-			}
+		ui.Divider()
+		ui.Show(func() bool { return len(h.entries()) > 0 }, s.historyList, func() {
+			ui.Text(follow(s, func() string {
+				if strings.TrimSpace(h.query) != "" {
+					return "見つかりません"
+				}
+				return "履歴はありません"
+			})).Style(muted, style.Padding(24), style.Grow(1), style.AlignSelf(style.Center))
+		})
+		ui.Divider()
+		ui.Row().Style(style.Padding(8, 12), style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Text(func() string { return fmt.Sprintf("%d 件", len(h.entries())) }).Style(muted)
+			ui.Spacer()
+			ui.Button("すべて消去…").Disabled(follow(s, func() bool { return h.total == 0 })).OnClick(s.confirmClearHistory)
 		})
 	})
 }
 
-func (s *session) historyList(c *ui.Context, t *ui.Theme) {
+// entries are the entries shown, for a binding to follow.
+func (h *historyWindow) entries() []shownEntry {
+	h.found.Get()
+	return h.shown
+}
+
+func (s *session) historyList() {
 	h := &s.historyWin
-	h.list.Key = func(i int) any { return h.shown[i].key }
-	h.list.Label = func(i int) string { return preview(h.shown[i].Request.Text) }
-	h.list.Selected = &h.row
-	opened, deleted := -1, -1
-	list := ui.List(c, &h.list, len(h.shown), func(i int) {
-		e := h.shown[i]
-		row := ui.Row(c).Padding(8, 12).Gap(12).AlignItems(ui.Start).FillWidth().ContextMenu(func(m *ui.Menu) {
-			if m.Item("開く").Chosen() {
-				opened = i
-			}
-			m.Separator()
-			if m.Item("削除").Chosen() {
-				deleted = i
-			}
-		})
-		if row.RowClicked() {
-			opened = i
-		}
-		row.Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-				ui.Text(c, preview(e.Request.Text)).MaxLines(1)
-				ui.Text(c, preview(e.Translation)).TextColor(t.TextMuted).MaxLines(1)
+	small := style.Of(style.FontSize(12), muted)
+	list := ui.List(h.entries, func(e shownEntry) translation.Key { return e.key }, func(e shownEntry, _ ui.ListRow) {
+		open := s.act(func() { s.openEntry(e.Entry) })
+		ui.Row().Style(style.Padding(8, 12), style.Gap(12), style.Align(style.Start), style.Width(style.Fill)).
+			OnClick(open).
+			ContextMenu(func(m *ui.Menu) {
+				m.Item("開く").OnClick(open)
+				m.Separator()
+				m.Item("削除").OnClick(s.act(func() { s.deleteEntry(e.key) }))
+			}).
+			Children(func() {
+				ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+					ui.Text(preview(e.Request.Text)).Style(style.MaxLines(1))
+					ui.Text(preview(e.Translation)).Style(muted, style.MaxLines(1))
+				})
+				ui.Column().Style(style.Gap(2), style.Align(style.End)).Children(func() {
+					ui.Text(formatTime(e.Time, time.Now())).Style(small)
+					ui.Text(direction(e.Request.Options)).Style(small)
+				})
 			})
-			ui.Column(c).Gap(2).AlignItems(ui.End).Children(func() {
-				ui.Text(c, formatTime(e.Time, time.Now())).FontSize(12).TextColor(t.TextMuted)
-				ui.Text(c, direction(e.Request.Options)).FontSize(12).TextColor(t.TextMuted)
-			})
-		})
-	}).Grow(1).Children(func() {
-		if len(h.shown) > 0 {
-			return
+	}).Select(&h.chosen).
+		RowLabel(func(e shownEntry) string { return preview(e.Request.Text) }).
+		OnActivate(func(e shownEntry) { s.act(func() { s.openEntry(e.Entry) })() }).
+		Style(style.Grow(1))
+	list.OnKey(func(ev ui.KeyEvent) bool {
+		k := h.chosen.Peek()
+		if ev.Mods != 0 || ev.Key != ui.KeyBackspace && ev.Key != ui.KeyDelete || k == (translation.Key{}) {
+			return false
 		}
-		note := "履歴はありません"
-		if strings.TrimSpace(h.query) != "" {
-			note = "見つかりません"
-		}
-		ui.Text(c, note).TextColor(t.TextMuted).Padding(24).AlignSelf(ui.Center)
+		s.act(func() { s.deleteEntry(k) })()
+		return true
 	})
-	if list.Submitted() && h.row >= 0 {
-		opened = h.row
-	}
-	if (list.Shortcut(0, ui.KeyBackspace) || list.Shortcut(0, ui.KeyDelete)) && h.row >= 0 {
-		deleted = h.row
-	}
-	switch {
-	case deleted >= 0:
-		s.deleteEntry(h.shown[deleted].key)
-	case opened >= 0:
-		s.openEntry(h.shown[opened].Entry)
-	}
 }
 
 func (s *session) confirmClearHistory() {

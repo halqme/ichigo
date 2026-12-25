@@ -2,6 +2,7 @@ package app
 
 import (
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"ichigo/internal/history"
@@ -22,7 +23,7 @@ type quickPanel struct {
 	s     *session
 	win   *mygo.Window // nil until it first shows
 	tr    *translator
-	field ui.Handle
+	field *ui.TextAreaElement // nil until the view is made, as it first shows
 	// quitting is set while the app quits, when the panel closes rather
 	// than hides.
 	quitting bool
@@ -30,11 +31,7 @@ type quickPanel struct {
 
 func newQuickPanel(s *session) *quickPanel {
 	p := &quickPanel{s: s}
-	p.tr = newTranslator(&s.settings, s.cache, func() {
-		if p.win != nil {
-			p.win.Invalidate()
-		}
-	})
+	p.tr = newTranslator(&s.settings, s.cache, s.redraw)
 	p.tr.from, p.tr.onFinished = history.Quick, s.record
 	return p
 }
@@ -59,8 +56,17 @@ func (p *quickPanel) showText(text string, from history.Origin) {
 	w, h := p.win.Size()
 	at := panelOrigin(cursor, w, h, mygo.Screen.DisplayNearestPoint(cursor).WorkArea)
 	p.win.SetPosition(at.X, at.Y)
-	p.field.SelectAll() // typing replaces the text
+	if p.field != nil {
+		ui.Flush()
+		p.selectInput()
+		p.field.Focus()
+	}
 	p.win.Show()
+}
+
+// selectInput selects the text, for typing to replace it.
+func (p *quickPanel) selectInput() {
+	p.field.SetTextSelection(0, len(p.tr.input))
 }
 
 func (p *quickPanel) create() {
@@ -103,55 +109,53 @@ func (p *quickPanel) openInMain() {
 	s.redraw()
 }
 
-func (p *quickPanel) view(c *ui.Context) {
-	t, tr := c.Theme(), p.tr
-	if c.Vibrancy() {
-		c.Root().Background(ui.Transparent) // the material shows through
-	} else {
-		c.Root().Background(t.Background)
-	}
-	c.OnShortcut(ui.Cmd, ui.KeyEnter, tr.translate)
-	c.OnShortcut(ui.Cmd|ui.Shift, ui.KeyEnter, tr.retranslate)
-	ui.Column(c).Fill().Padding(12).Gap(10).AlignItems(ui.Stretch).Children(func() {
-		input := ui.TextArea(c, &tr.input).Bind(&p.field).Height(84).
-			Placeholder("テキストを入力").Label("原文")
-		if input.Changed() {
-			tr.from = history.Quick
+func (p *quickPanel) view() {
+	s, tr := p.s, p.tr
+	c := ui.Current()
+	panelBackground()
+	ui.Shortcut(ui.Cmd, ui.KeyEnter, s.act(tr.translate))
+	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyEnter, s.act(tr.retranslate))
+	ui.Column().Style(fill, style.Padding(12), style.Gap(10), style.Align(style.Stretch)).Children(func() {
+		input, typed := edit(s, func() string { return tr.input }, func(text string) {
+			tr.input, tr.from = text, history.Quick
 			tr.schedule()
-		}
-		ui.Scroll(c).Grow(1).Padding(10, 12).Radius(8).Background(t.Surface).Label("訳文").Children(func() {
-			switch {
-			case tr.output == "" && tr.running == nil:
-				ui.Text(c, "翻訳").TextColor(t.TextMuted)
-			case tr.stale:
-				ui.Text(c, tr.output).TextColor(t.TextMuted).Selectable()
-			default:
-				ui.Text(c, tr.output).Selectable()
-			}
 		})
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			switch {
-			case tr.err != "":
-				ui.Text(c, tr.err).TextColor(t.Danger).MaxLines(1).Shrink(1).Tooltip(tr.err)
-			case tr.running != nil:
-				ui.Spinner(c)
-				ui.Text(c, tr.meta).TextColor(t.TextMuted)
-			default:
-				ui.Text(c, tr.meta).TextColor(t.TextMuted).MaxLines(1).Shrink(1)
-				if tr.cached && ui.Button(c, "訳し直す").Tooltip("⇧⌘↩").Clicked() {
-					tr.retranslate()
-				}
-			}
-			ui.Spacer(c)
-			if ui.Button(c, "メインウィンドウで開く").Clicked() {
-				p.openInMain()
-			}
-			if ui.PrimaryButton(c, "コピー").Disabled(tr.running != nil || tr.output == "").Clicked() {
-				mygo.Clipboard.WriteText(tr.output)
-				c.Toast("コピーしました")
-			}
+		p.field = ui.TextArea(input).Placeholder("テキストを入力")
+		p.field.OnChange(typed).Label("原文").Style(style.Height(84)).AutoFocus()
+		p.selectInput()
+		ui.ScrollView().Style(style.Grow(1), style.Padding(10, 12), style.Radius(8), style.Background(style.Palette.Surface)).Label("訳文").Children(func() {
+			empty := func() bool { return tr.output == "" && tr.running == nil }
+			ui.Show(follow(s, empty), func() {
+				ui.Text("翻訳").Style(muted)
+			}, func() {
+				ui.Text(follow(s, func() string { return tr.output })).Style(style.TextColor(follow(s, func() style.Color {
+					if tr.stale {
+						return style.Palette.TextMuted
+					}
+					return style.Palette.Text
+				}))).Selectable()
+			})
+		})
+		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+			s.progress(tr, 1)
+			ui.Spacer()
+			ui.Button("メインウィンドウで開く").OnClick(p.openInMain)
+			copyButton(s, c, ui.PrimaryButton("コピー"), tr)
 		})
 	})
+}
+
+// panelBackground lets the material of a panel show through, where there
+// is one.
+func panelBackground() {
+	c := ui.Current()
+	vibrancy := c.Vibrancy()
+	c.Root().Style(style.Background(func() style.Color {
+		if vibrancy.Get() {
+			return style.Transparent
+		}
+		return style.Palette.Background
+	}))
 }
 
 // panelOrigin returns where the top-left corner of a panel of size w×h

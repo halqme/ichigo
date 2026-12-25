@@ -33,7 +33,7 @@ func (s *session) showMain() {
 	s.win, s.page = win, page
 	win.OnClosed(func() { s.win, s.page = nil, nil })
 	s.checkServer()
-	win.Invalidate()
+	s.redraw()
 }
 
 // showSettings opens the settings window on a pane: a window of its own,
@@ -41,6 +41,7 @@ func (s *session) showMain() {
 func (s *session) showSettings(tab settingsTab) {
 	if s.settingsWin == nil {
 		s.serverURL = s.settings.ServerURL
+		s.openAtLogin, s.loginErr, s.menuBarErr = mygo.App.OpenAtLogin(), "", ""
 		s.settingsWin = mygo.NewWindow(mygo.WindowOptions{
 			Title:                tab.title(),
 			Width:                780,
